@@ -106,9 +106,9 @@ export default function TodayPage({
     [app.state.inbox, inboxFilter]
   )
 
-  const nextHealth = useMemo(() => {
+  const upcomingHealth = useMemo(() => {
     const enabled = app.state.health.filter((h) => h.enabled)
-    if (!enabled.length) return null
+    if (!enabled.length) return []
     const scored = enabled.map((h) => {
       const inWin = !h.workHoursOnly || inWorkHours(app.now, h.workStart, h.workEnd)
       const elapsedMin = h.lastFiredAt
@@ -121,7 +121,7 @@ export default function TodayPage({
       if (a.inWin !== b.inWin) return a.inWin ? -1 : 1
       return a.remainMin - b.remainMin
     })
-    return scored[0]
+    return scored.slice(0, 2)
   }, [app.state.health, app.now])
 
   const quickCheckInHealth = (h: HealthReminder): void => {
@@ -149,18 +149,50 @@ export default function TodayPage({
 
   const isExisting = Boolean(editing && app.state.workItems.some((w) => w.id === editing.id))
   const activeHealthCount = app.state.health.filter((h) => h.enabled).length
+  const totalTasks = app.stats.open + app.stats.done
+  const completionPct = totalTasks > 0 ? Math.round((app.stats.done / totalTasks) * 100) : 0
 
   return (
     <>
       <PageHead
         now={app.now}
-        sub="一句话自然录入事项，自动推算提醒节点与周期汇总。"
+        sub="一句话快速排期，今日待办、专注计时与健康节律一屏掌控。"
         right={
-          app.stats.dndActive ? (
-            <button className="btn ghost small" onClick={() => app.setDndMinutes(0)}>
-              勿扰模式开启中 · 点击恢复提醒
-            </button>
-          ) : null
+          <>
+            {!window.rian && app.notifyPerm !== 'granted' && !notifyBannerHidden ? (
+              <div className="notify-pill-wrap">
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => void app.enableNotifications()}
+                  title="开启浏览器系统通知，切页也能准时收到提醒"
+                >
+                  <Bell size={13} color="var(--primary)" />
+                  开启桌面提醒
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="本次会话暂不提示"
+                  onClick={() => {
+                    setNotifyBannerHidden(true)
+                    try {
+                      sessionStorage.setItem('rian-hide-notify-banner', '1')
+                    } catch {
+                      // ignore storage errors
+                    }
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ) : null}
+            {app.stats.dndActive ? (
+              <button className="btn ghost small" onClick={() => app.setDndMinutes(0)}>
+                勿扰模式开启中 · 点击恢复提醒
+              </button>
+            ) : null}
+          </>
         }
       />
 
@@ -191,79 +223,59 @@ export default function TodayPage({
         </div>
       ) : null}
 
-      {!window.rian && app.notifyPerm !== 'granted' && !notifyBannerHidden ? (
-        <div className="banner-soft">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-            <Bell size={14} color="var(--primary)" style={{ flexShrink: 0 }} />
-            <span className="muted" style={{ color: 'var(--ink-soft)' }}>
-              <b style={{ color: 'var(--ink)', fontWeight: 600 }}>开启浏览器系统通知</b>，切换标签页也能准时收到事项与健康提醒
-            </span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <button className="btn ghost small" onClick={() => void app.enableNotifications()}>
-              立即开启
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              title="本次会话暂不提示"
-              onClick={() => {
-                setNotifyBannerHidden(true)
-                try {
-                  sessionStorage.setItem('rian-hide-notify-banner', '1')
-                } catch {
-                  // ignore storage errors
-                }
-              }}
-            >
-              <X size={13} />
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="grid-4" style={{ marginBottom: 18 }}>
+      <div className="grid-4" style={{ marginBottom: 16 }}>
         <div
-          className="card stat clickable"
+          className="card stat stat-primary clickable"
           onClick={() => goWorkWithFilter('open')}
           title="点击查看全部未完成事项"
         >
           <div className="stat-top">
-            <span>{app.stats.doing > 0 ? `待处理 · 进行中 ${app.stats.doing}` : '待处理事项'}</span>
+            <span>待处理事项</span>
             <div className="stat-icon primary">
-              <ClipboardList size={15} />
+              <ClipboardList size={18} />
             </div>
           </div>
-          <b>{app.stats.open}</b>
+          <div className="stat-bottom">
+            <b>{app.stats.open}</b>
+            <span className="stat-hint">
+              {app.stats.doing > 0 ? `进行中 ${app.stats.doing} 项` : `总完成率 ${completionPct}%`}
+            </span>
+          </div>
         </div>
         <div
-          className="card stat clickable"
+          className="card stat stat-honey clickable"
           onClick={() => goWorkWithFilter('today')}
           title="点击筛选今日到期事项"
         >
           <div className="stat-top">
             <span>今日到期</span>
             <div className="stat-icon honey">
-              <CalendarClock size={15} />
+              <CalendarClock size={18} />
             </div>
           </div>
-          <b>{app.stats.dueToday}</b>
+          <div className="stat-bottom">
+            <b>{app.stats.dueToday}</b>
+            <span className="stat-hint">{app.stats.dueToday > 0 ? '点击聚焦今日' : '今日排期清爽'}</span>
+          </div>
         </div>
         <div
-          className="card stat clickable"
+          className={`card stat ${app.stats.overdue > 0 ? 'stat-danger' : 'stat-neutral'} clickable`}
           onClick={() => goWorkWithFilter('overdue')}
           title="点击筛选已逾期事项"
         >
           <div className="stat-top">
             <span>已逾期</span>
             <div className="stat-icon terra">
-              <AlertCircle size={15} />
+              <AlertCircle size={18} />
             </div>
           </div>
-          <b style={app.stats.overdue > 0 ? { color: 'var(--danger)' } : undefined}>{app.stats.overdue}</b>
+          <div className="stat-bottom">
+            <b style={app.stats.overdue > 0 ? { color: 'var(--danger)' } : undefined}>{app.stats.overdue}</b>
+            <span className="stat-hint">{app.stats.overdue > 0 ? '点击查看或顺延' : '进度均在掌控中'}</span>
+          </div>
         </div>
         <div
-          className="card stat clickable"
+          className="card stat stat-forest clickable"
           onClick={() => {
             if (app.focusTimer.active) app.pauseResumeFocus()
             else app.startFocus()
@@ -277,15 +289,24 @@ export default function TodayPage({
           }
         >
           <div className="stat-top">
-            <span>
-              今日专注（分钟）
-              {app.focusTimer.active ? (app.focusTimer.paused ? ' · 已暂停' : ' · 计时中') : ''}
-            </span>
+            <span>今日专注</span>
             <div className="stat-icon forest">
-              <Timer size={15} />
+              <Timer size={18} />
             </div>
           </div>
-          <b style={{ color: 'var(--forest)' }}>{app.stats.todayFocusMinutes}</b>
+          <div className="stat-bottom">
+            <b style={{ color: 'var(--forest)' }}>
+              {app.stats.todayFocusMinutes}
+              <small className="stat-unit">分钟</small>
+            </b>
+            <span className="stat-hint">
+              {app.focusTimer.active
+                ? app.focusTimer.paused
+                  ? '已暂停 · 点此继续'
+                  : '专注中 · 点此暂停'
+                : `点此开始 ${app.defaultFocusMinutes}m`}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -382,7 +403,7 @@ export default function TodayPage({
                   title="复制这一句"
                   onClick={() => void handleCopyQuote()}
                 >
-                  {copiedQuote ? <Check size={13} color="var(--forest)" /> : <Copy size={13} />}
+                  {copiedQuote ? <Check size={14} color="var(--forest)" /> : <Copy size={14} />}
                 </button>
                 <button
                   type="button"
@@ -393,7 +414,7 @@ export default function TodayPage({
                     app.shuffleQuote()
                   }}
                 >
-                  <RefreshCw size={13} />
+                  <RefreshCw size={14} />
                 </button>
               </div>
             </div>
@@ -417,34 +438,38 @@ export default function TodayPage({
           </div>
 
           <div className="card health-peek-card">
-            <div className="section-head" style={{ marginBottom: 8 }}>
+            <div className="section-head" style={{ marginBottom: 10 }}>
               <h3 style={{ margin: 0 }}>
-                <HeartPulse size={15} color="var(--forest)" /> 健康节律护航
+                <HeartPulse size={16} color="var(--forest)" /> 健康节律护航
               </h3>
               <button type="button" className="btn ghost small" onClick={() => go('health')}>
                 管理 ({activeHealthCount}/{app.state.health.length})
               </button>
             </div>
-            {nextHealth ? (
-              <div className="health-peek-row">
-                <div className="emoji-badge health-peek-emoji">{nextHealth.item.emoji}</div>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13.5 }}>{nextHealth.item.title}</div>
-                  <div className="muted" style={{ marginTop: 2 }}>
-                    {nextHealth.inWin
-                      ? `约 ${nextHealth.remainMin} 分钟后提醒 · 每 ${nextHealth.item.intervalMinutes}m`
-                      : `工作时段 ${nextHealth.item.workStart}–${nextHealth.item.workEnd} 自动守护`}
+            {upcomingHealth.length > 0 ? (
+              <div className="health-peek-list">
+                {upcomingHealth.map(({ item, inWin, remainMin }) => (
+                  <div className="health-peek-row" key={item.id}>
+                    <div className="emoji-badge health-peek-emoji">{item.emoji}</div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{item.title}</div>
+                      <div className="muted" style={{ marginTop: 2 }}>
+                        {inWin
+                          ? `约 ${remainMin} 分钟后提醒 · 每 ${item.intervalMinutes}m`
+                          : `${item.workStart}–${item.workEnd} 自动守护`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn ghost small"
+                      title="完成本次休息并重置计时"
+                      onClick={() => quickCheckInHealth(item)}
+                    >
+                      <CheckCircle2 size={13} />
+                      打卡
+                    </button>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn ghost small"
-                  title="完成本次休息并重置计时"
-                  onClick={() => quickCheckInHealth(nextHealth.item)}
-                >
-                  <CheckCircle2 size={13} />
-                  打卡
-                </button>
+                ))}
               </div>
             ) : (
               <div className="muted">暂未启用健康节律，点击右上角「管理」可一键开启。</div>

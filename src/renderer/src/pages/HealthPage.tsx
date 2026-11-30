@@ -30,6 +30,44 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
     return app.state.health
   }, [app.state.health, filter])
 
+  const applyPreset = (mode: 'recommended' | 'deep' | 'pause'): void => {
+    const recommendedTitles = new Set(['喝口水', '站起来走走', '看看远处', '端正坐姿'])
+    const deepTitles = new Set(['喝口水', '站起来走走', '看看远处', '端正坐姿', '放松颈椎', '眨眼润目'])
+    const at = nowIso()
+    app.patch((s) => ({
+      ...s,
+      health: s.health.map((h) => {
+        const shouldEnable =
+          mode === 'pause'
+            ? false
+            : mode === 'recommended'
+              ? recommendedTitles.has(h.title.trim())
+              : deepTitles.has(h.title.trim())
+        return {
+          ...h,
+          enabled: shouldEnable,
+          lastFiredAt: shouldEnable && !h.enabled ? at : h.lastFiredAt
+        }
+      })
+    }))
+    app.setFlash({
+      id: createId('fl'),
+      title:
+        mode === 'pause'
+          ? '已暂停全部健康节律'
+          : mode === 'recommended'
+            ? '已切换为「办公推荐」方案'
+            : '已切换为「护眼护颈」方案',
+      body:
+        mode === 'pause'
+          ? '可随时重新开启需要的节律卡片。'
+          : mode === 'recommended'
+            ? '已开启喝水、起身走动、远眺护眼与端正坐姿 4 项核心节律。'
+            : '已开启 6 项护眼、护颈与基础办公健康节律。',
+      source: 'health'
+    })
+  }
+
   const restoreBuiltinHealth = (): void => {
     const { health: merged, added } = mergeBuiltinHealth(app.state.health)
     if (!added) return
@@ -181,17 +219,30 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
             待开启 ({pausedCount})
           </button>
         </div>
-        {missingBuiltinCount > 0 ? (
-          <button
-            type="button"
-            className="btn ghost small"
-            onClick={restoreBuiltinHealth}
-            title="补充尚未收录或曾被删除的内置健康节律"
-          >
-            <RotateCcw size={12} />
-            补全内置节律 (+{missingBuiltinCount})
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="btn ghost small" onClick={() => applyPreset('recommended')}>
+            办公推荐 (4)
           </button>
-        ) : null}
+          <button type="button" className="btn ghost small" onClick={() => applyPreset('deep')}>
+            护眼护颈 (6)
+          </button>
+          {activeCount > 0 ? (
+            <button type="button" className="btn ghost small" onClick={() => applyPreset('pause')}>
+              全部暂停
+            </button>
+          ) : null}
+          {missingBuiltinCount > 0 ? (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={restoreBuiltinHealth}
+              title="补充尚未收录或曾被删除的内置健康节律"
+            >
+              <RotateCcw size={12} />
+              补全 (+{missingBuiltinCount})
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {visibleHealth.length ? (

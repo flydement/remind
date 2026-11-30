@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Bell,
   BellOff,
+  BellRing,
   BookOpenText,
-  Calendar,
   Cat,
   Check,
+  ChevronDown,
   ClipboardList,
   Eye,
   Heart,
@@ -14,6 +15,8 @@ import {
   Minimize2,
   Moon,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   Search,
@@ -75,9 +78,24 @@ export default function App() {
   const [mobileThemeOpen, setMobileThemeOpen] = useState(false)
   const [globalEditing, setGlobalEditing] = useState<WorkItem | null>(null)
   const [globalExcelOpen, setGlobalExcelOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('rian-sidebar-collapsed') === '1'
+    } catch {
+      return false
+    }
+  })
   const themePopRef = useRef<HTMLDivElement | null>(null)
   const mobileThemeRef = useRef<HTMLDivElement | null>(null)
   const mainRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rian-sidebar-collapsed', sidebarCollapsed ? '1' : '0')
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarCollapsed])
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
@@ -202,19 +220,35 @@ export default function App() {
         ? '任务全清空，奖励小鱼干！'
         : '今天也要元气满满喵~'
 
+  const activeThemeObj = THEME_OPTIONS.find((t) => t.id === app.theme) ?? THEME_OPTIONS[0]
+
   return (
-    <div className="app">
+    <div className={`app ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
-          <img className={`brand-mark ${isPinkCat ? 'pinkcat-brand-mark' : ''}`} src={activeLogo} alt="小猫工作助手" />
+          <img
+            className={`brand-mark ${isPinkCat ? 'pinkcat-brand-mark' : ''}`}
+            src={activeLogo}
+            alt="小猫工作助手"
+            onClick={() => setPage('today')}
+            style={{ cursor: 'pointer' }}
+          />
           <div className="brand-text">
             <h1>小猫工作助手</h1>
             <p>{isPinkCat ? '粉萌喵喵 · 治愈陪伴中' : '日程追踪与效率中枢'}</p>
           </div>
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            title={sidebarCollapsed ? '展开左侧菜单' : '收起侧边栏（小屏腾出更多空间）'}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
         </div>
 
         <button className="cmd-trigger" onClick={() => setCmdOpen(true)} title="打开快捷命令面板 (Ctrl+K)">
-          <Search size={14} />
+          <Search size={16} />
           <span>搜索或执行命令...</span>
           <kbd className="kbd">Ctrl K</kbd>
         </button>
@@ -228,12 +262,13 @@ export default function App() {
               <button
                 key={item.id}
                 className={page === item.id ? 'active' : ''}
+                title={sidebarCollapsed ? item.label : undefined}
                 onClick={() => {
                   if (item.id === 'work') setWorkFilter(null)
                   setPage(item.id)
                 }}
               >
-                <Icon size={16} />
+                <Icon size={19} strokeWidth={page === item.id ? 2.2 : 1.9} />
                 <span className="label">{item.label}</span>
                 {showWorkBadge ? (
                   <span className={`nav-badge ${app.stats.overdue > 0 ? 'warn' : ''}`}>{app.stats.open}</span>
@@ -257,7 +292,7 @@ export default function App() {
               <>
                 <div className="focus-widget-top">
                   <span className="focus-mode-tag">
-                    <Timer size={12} />
+                    <Timer size={13} />
                     {app.focusTimer.mode === 'focus' ? '专注中' : '休息中'}
                   </span>
                   <span className="focus-clock">
@@ -279,11 +314,11 @@ export default function App() {
                 </div>
                 <div className="focus-actions">
                   <button className="mini-btn" onClick={app.pauseResumeFocus}>
-                    {app.focusTimer.paused ? <Play size={12} /> : <Pause size={12} />}
+                    {app.focusTimer.paused ? <Play size={13} /> : <Pause size={13} />}
                     {app.focusTimer.paused ? '继续' : '暂停'}
                   </button>
                   <button className="mini-btn ghost" onClick={app.stopFocus}>
-                    <Square size={11} />
+                    <Square size={12} />
                     结束
                   </button>
                 </div>
@@ -300,7 +335,7 @@ export default function App() {
                     onClick={() => app.startFocus(app.defaultFocusMinutes)}
                     title={`开启 ${app.defaultFocusMinutes} 分钟专注`}
                   >
-                    <Play size={12} />
+                    <Play size={13} />
                     开始
                   </button>
                 </div>
@@ -324,24 +359,25 @@ export default function App() {
 
         <div className="sidebar-foot" ref={themePopRef} style={{ position: 'relative' }}>
           {themeMenuOpen ? (
-            <div className="theme-popover" role="menu">
-              <div className="theme-popover-title">快速切换外观</div>
-              {THEME_OPTIONS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`theme-pop-item ${app.theme === t.id ? 'active' : ''}`}
-                  onClick={() => {
-                    app.setTheme(t.id)
-                    setThemeMenuOpen(false)
-                  }}
-                >
-                  <i style={{ background: t.colors[2] }} />
-                  <span>{t.name}</span>
-                  <em>{t.badge}</em>
-                  {app.theme === t.id ? <Check size={12} color="var(--primary)" /> : null}
-                </button>
-              ))}
+            <div className="theme-popover theme-popover-grid" role="menu">
+              <div className="theme-popover-title">切换外观主题（{THEME_OPTIONS.length} 套）</div>
+              <div className="theme-pop-list">
+                {THEME_OPTIONS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`theme-pop-item ${app.theme === t.id ? 'active' : ''}`}
+                    onClick={() => {
+                      app.setTheme(t.id)
+                      setThemeMenuOpen(false)
+                    }}
+                  >
+                    <i style={{ background: t.colors[2] }} />
+                    <span>{t.name}</span>
+                    {app.theme === t.id ? <Check size={13} color="var(--primary)" /> : <em>{t.badge}</em>}
+                  </button>
+                ))}
+              </div>
             </div>
           ) : null}
 
@@ -349,37 +385,36 @@ export default function App() {
             <span>
               {app.now.getMonth() + 1}月{app.now.getDate()}日 周{weekdayCn(app.now)}
             </span>
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <button
-                className={`foot-icon-btn ${app.stats.dndActive ? 'active-warn' : ''}`}
-                onClick={() => app.setDndMinutes(app.stats.dndActive ? 0 : 60)}
-                title={app.stats.dndActive ? '勿扰开启中（点击恢复提醒）' : '开启 60 分钟勿扰'}
-              >
-                {app.stats.dndActive ? <BellOff size={13} /> : <Calendar size={13} />}
-              </button>
-              <button
-                className={`foot-icon-btn ${themeMenuOpen ? 'active' : ''}`}
-                onClick={() => setThemeMenuOpen((v) => !v)}
-                title={`当前主题：${THEME_NAME[app.theme]}（点击展开 ${THEME_OPTIONS.length} 套主题）`}
-              >
-                <ThemeIcon size={13} />
-              </button>
-            </div>
+            <button
+              className={`foot-pill-btn ${app.stats.dndActive ? 'active-warn' : ''}`}
+              onClick={() => app.setDndMinutes(app.stats.dndActive ? 0 : 60)}
+              title={app.stats.dndActive ? '勿扰开启中（点击恢复提醒）' : '开启 60 分钟勿扰'}
+            >
+              {app.stats.dndActive ? <BellOff size={12} /> : <BellRing size={12} />}
+              <span>{app.stats.dndActive ? '勿扰中' : '勿扰'}</span>
+            </button>
           </div>
           <div className="sidebar-progress">
             <div className="sidebar-progress-bar" style={{ width: `${progressPct}%` }} />
           </div>
-          <div className="sidebar-summary">
-            <span>待处理 {app.stats.open} 项</span>
-            <span>
+          <div className="sidebar-foot-bottom">
+            <span className="sidebar-summary-text">
               {app.stats.overdue > 0 ? (
-                <em className="text-danger">逾期 {app.stats.overdue}</em>
-              ) : totalTasks > 0 ? (
-                `完成率 ${progressPct}%`
+                <em className="text-danger">逾期 {app.stats.overdue} 项</em>
               ) : (
-                THEME_NAME[app.theme]
+                `完成率 ${progressPct}%`
               )}
             </span>
+            <button
+              type="button"
+              className={`theme-switch-pill ${themeMenuOpen ? 'active' : ''}`}
+              onClick={() => setThemeMenuOpen((v) => !v)}
+              title={`当前主题：${THEME_NAME[app.theme]}（点击快速切换）`}
+            >
+              <i style={{ background: activeThemeObj.colors[2] }} />
+              <span>{activeThemeObj.name}</span>
+              <ChevronDown size={12} />
+            </button>
           </div>
         </div>
       </aside>

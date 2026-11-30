@@ -5,6 +5,7 @@ import {
   Columns3,
   FastForward,
   FileSpreadsheet,
+  Flag,
   LayoutList,
   Play,
   Plus,
@@ -55,6 +56,7 @@ export default function WorkPage({
     readStored('rian-work-sort', ['due', 'priority', 'created'] as const, 'due')
   )
   const [activeTag, setActiveTag] = useState<string | null>(null)
+  const [onlyHigh, setOnlyHigh] = useState(false)
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<WorkItem | null>(null)
   const clearComposerRef = useRef<(() => void) | null>(null)
@@ -96,6 +98,7 @@ export default function WorkPage({
   const baseMatched = useMemo(() => {
     const q = query.trim().toLowerCase()
     return app.state.workItems.filter((w) => {
+      if (onlyHigh && w.priority !== 'high') return false
       if (activeTag && !w.tags.includes(activeTag)) return false
       if (!q) return true
       return (
@@ -106,7 +109,7 @@ export default function WorkPage({
         (w.subtasks?.some((s) => s.title.toLowerCase().includes(q)) ?? false)
       )
     })
-  }, [app.state.workItems, activeTag, query])
+  }, [app.state.workItems, onlyHigh, activeTag, query])
 
   const sortItems = (arr: WorkItem[], mode: SortBy, forDone = false): WorkItem[] => {
     return [...arr].sort((a, b) => {
@@ -320,7 +323,12 @@ export default function WorkPage({
     onTagClick: (t: string) => setActiveTag((cur) => (cur === t ? null : t))
   }
 
-  const hasActiveFilter = Boolean(query.trim() || activeTag)
+  const hasActiveFilter = Boolean(query.trim() || activeTag || onlyHigh)
+  const clearAllFilters = (): void => {
+    setQuery('')
+    setActiveTag(null)
+    setOnlyHigh(false)
+  }
 
   return (
     <>
@@ -412,7 +420,7 @@ export default function WorkPage({
         </div>
       </div>
 
-      {allTags.length > 0 || app.stats.overdue > 0 || app.stats.done > 0 ? (
+      {app.state.workItems.length > 0 ? (
         <div
           style={{
             display: 'flex',
@@ -424,9 +432,20 @@ export default function WorkPage({
           }}
         >
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={`sample-pill ${onlyHigh ? 'active-danger' : ''}`}
+              onClick={() => setOnlyHigh((v) => !v)}
+              title="只显示标记为「重点」的事项"
+            >
+              <Flag size={12} />
+              只看重点
+            </button>
             {allTags.length > 0 ? (
               <>
-                <span className="muted">标签：</span>
+                <span className="muted" style={{ marginLeft: 4 }}>
+                  标签：
+                </span>
                 <button
                   className={`sample-pill ${activeTag === null ? 'active' : ''}`}
                   onClick={() => setActiveTag(null)}
@@ -448,13 +467,7 @@ export default function WorkPage({
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {hasActiveFilter ? (
-              <button
-                className="btn ghost small"
-                onClick={() => {
-                  setQuery('')
-                  setActiveTag(null)
-                }}
-              >
+              <button className="btn ghost small" onClick={clearAllFilters}>
                 <X size={12} />
                 清除筛选
               </button>
@@ -501,10 +514,7 @@ export default function WorkPage({
                 hasActiveFilter
                   ? {
                       label: '清除筛选条件',
-                      onClick: () => {
-                        setQuery('')
-                        setActiveTag(null)
-                      }
+                      onClick: clearAllFilters
                     }
                   : app.state.workItems.length === 0
                     ? { label: '导入 3 条体验示例', onClick: app.loadDemoWork }

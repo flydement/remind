@@ -7,8 +7,7 @@ import { newWorkItem, type useAppState } from '../state'
 
 const SAMPLES = [
   '整理财务月报 截止12月31日 从今天开始每天早上10点提醒 #财务',
-  '周五 下午3点半 架构评审 #研发 重点',
-  '每个工作日重复 17:30 填写工时'
+  '周五 下午3点半 架构评审 #研发 重点'
 ]
 
 const REPEAT_LABEL: Record<Exclude<RepeatRule, 'none'>, string> = {
@@ -69,6 +68,13 @@ export default function QuickComposer({
     }
   }
 
+  const appendSnippet = (snippet: string): void => {
+    const trimmed = text.trim()
+    const next = trimmed ? `${trimmed} ${snippet}` : snippet
+    handleTextChange(next)
+    inputRef.current?.focus()
+  }
+
   const cycleQuickDate = (): void => {
     const curDate = toLocalDate(new Date(effectiveDueAt))
     const idx = quickDates.findIndex((q) => toLocalDate(new Date(q.iso)) === curDate)
@@ -111,35 +117,18 @@ export default function QuickComposer({
   const notifyStr = effectiveNotifyEnabled
     ? previewNotifyDate(effectiveDueAt, parsed.notify.advanceDays, parsed.notify.time, parsed.notify.frequency)
     : '不提醒'
-  const showSamples = !compact || app.state.workItems.length === 0
+  const showOnboardingSamples = app.state.workItems.length === 0
 
   return (
-    <div className="card composer-card" style={{ marginBottom: compact ? 14 : 18 }}>
-      {!compact ? (
-        <div className="section-head" style={{ marginBottom: 10 }}>
-          <h3 style={{ margin: 0 }}>
-            <Sparkles size={15} color="var(--primary)" /> 快速新建工作项
-          </h3>
-          <button
-            type="button"
-            className={`chip ${showSyntax ? 'on' : ''}`}
-            style={{ padding: '4px 10px', fontSize: 12 }}
-            onClick={() => setShowSyntax((v) => !v)}
-          >
-            <HelpCircle size={13} />
-            {showSyntax ? '收起语法' : '语法速查'}
-          </button>
-        </div>
-      ) : null}
-
+    <div className="card composer-card" style={{ marginBottom: compact ? 14 : 16 }}>
       <div className="composer">
-        <div className="composer-input-wrap">
-          <Sparkles size={15} className="composer-icon" />
+        <div className={`composer-input-wrap ${text ? 'has-text' : ''}`}>
+          <Sparkles size={16} className="composer-icon" />
           <input
             ref={inputRef}
             data-quick-composer="true"
             value={text}
-            placeholder="一句话回车即建，如：周五 15:30 架构评审 #研发 重点（按 N 聚焦）"
+            placeholder="输入任务回车即建，如：明天 10:00 提交月报 #汇报（按 N 聚焦）"
             onChange={(e) => handleTextChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -154,19 +143,32 @@ export default function QuickComposer({
               }
             }}
           />
-          {text ? (
+          <div className="composer-inline-tools">
             <button
               type="button"
-              className="composer-clear"
-              title="清空输入 (Esc)"
+              className={`composer-flag-btn ${effectivePriority === 'high' ? 'on' : ''}`}
+              title={effectivePriority === 'high' ? '当前：重点（点击切回一般）' : '标为重点事项'}
               onClick={() => {
-                resetAll()
+                setPriorityOverride(effectivePriority === 'high' ? 'normal' : 'high')
                 inputRef.current?.focus()
               }}
             >
-              <X size={13} />
+              <Flag size={13} />
             </button>
-          ) : null}
+            {text ? (
+              <button
+                type="button"
+                className="composer-clear-inline"
+                title="清空输入 (Esc)"
+                onClick={() => {
+                  resetAll()
+                  inputRef.current?.focus()
+                }}
+              >
+                <X size={14} />
+              </button>
+            ) : null}
+          </div>
         </div>
         <button type="button" className="btn" onClick={quickCreate}>
           极速创建
@@ -180,16 +182,14 @@ export default function QuickComposer({
           <SlidersHorizontal size={14} />
           详细配置
         </button>
-        {compact ? (
-          <button
-            type="button"
-            className={`icon-btn ${showSyntax ? 'active' : ''}`}
-            onClick={() => setShowSyntax((v) => !v)}
-            title="查看自然语言录入语法"
-          >
-            <HelpCircle size={15} />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          className={`icon-btn ${showSyntax ? 'active' : ''}`}
+          onClick={() => setShowSyntax((v) => !v)}
+          title={showSyntax ? '收起录入语法提示' : '查看自然语言录入语法'}
+        >
+          <HelpCircle size={16} />
+        </button>
       </div>
 
       {text.trim() ? (
@@ -204,7 +204,7 @@ export default function QuickComposer({
               title="点击快速切换截止日（今天 / 明天 / 后天 / 下周一）"
               onClick={cycleQuickDate}
             >
-              <Calendar size={11} /> 截止 {dueStr}
+              <Calendar size={12} /> 截止 {dueStr}
             </button>
             <button
               type="button"
@@ -212,7 +212,7 @@ export default function QuickComposer({
               title="点击可快速切换是否启用提醒"
               onClick={() => setNotifyOverride(!effectiveNotifyEnabled)}
             >
-              {effectiveNotifyEnabled ? <Bell size={11} /> : <BellOff size={11} />}
+              {effectiveNotifyEnabled ? <Bell size={12} /> : <BellOff size={12} />}
               {notifyStr}
             </button>
             <button
@@ -221,17 +221,17 @@ export default function QuickComposer({
               title="点击可快速切换「重点 / 一般」优先级"
               onClick={() => setPriorityOverride(effectivePriority === 'high' ? 'normal' : 'high')}
             >
-              <Flag size={11} />
+              <Flag size={12} />
               {effectivePriority === 'high' ? '重点' : '一般'}
             </button>
             {parsed.repeat !== 'none' ? (
               <span className="tag accent">
-                <Repeat size={11} /> {REPEAT_LABEL[parsed.repeat]}
+                <Repeat size={12} /> {REPEAT_LABEL[parsed.repeat]}
               </span>
             ) : null}
             {parsed.assignee ? (
               <span className="tag">
-                <User size={11} /> {parsed.assignee}
+                <User size={12} /> {parsed.assignee}
               </span>
             ) : null}
             {parsed.tags.map((t) => (
@@ -247,29 +247,52 @@ export default function QuickComposer({
           </div>
           <div className="parsed-preview-foot">
             <span className="muted">
-              {parsed.hints.length ? parsed.hints.join('；') : '点击标签可直接微调截止日、提醒与优先级'}
+              {parsed.hints.length ? parsed.hints.join('；') : '点击上方标签可直接微调截止日、提醒与优先级'}
             </span>
-            <span className="muted">Enter 创建 · Ctrl+Enter 详配</span>
+            <span className="muted desktop-only-hint">Enter 创建 · Ctrl+Enter 详配</span>
           </div>
         </div>
-      ) : showSamples ? (
+      ) : (
         <div className="quick-samples">
-          <span>试试：</span>
-          {SAMPLES.map((s) => (
+          <span>快捷填入：</span>
+          {quickDates.slice(0, 3).map((q) => (
             <button
-              key={s}
+              key={q.label}
+              type="button"
+              className="sample-pill quick-chip"
+              onClick={() => appendSnippet(q.label)}
+            >
+              + {q.label}截止
+            </button>
+          ))}
+          <button
+            type="button"
+            className="sample-pill quick-chip"
+            onClick={() => appendSnippet('每天早上10点提醒')}
+          >
+            + 每天10点提醒
+          </button>
+          <button
+            type="button"
+            className="sample-pill quick-chip"
+            onClick={() => appendSnippet('每个工作日重复 17:30')}
+          >
+            + 工作日重复
+          </button>
+          {showOnboardingSamples && SAMPLES[1] ? (
+            <button
               type="button"
               className="sample-pill"
               onClick={() => {
-                handleTextChange(s)
+                handleTextChange(SAMPLES[1])
                 inputRef.current?.focus()
               }}
             >
-              {s}
+              试一句：{SAMPLES[1]}
             </button>
-          ))}
+          ) : null}
         </div>
-      ) : null}
+      )}
 
       {showSyntax ? (
         <div className="syntax-guide">
