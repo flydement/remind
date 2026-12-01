@@ -3535,6 +3535,28 @@ a:focus-visible,
   }
 }
 
+.report-drill-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding: 11px 16px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, var(--primary-soft) 0%, var(--card) 68%);
+  border: 1px solid var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+.report-drill-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--ink);
+  flex-wrap: wrap;
+}
+
 [data-theme="pinkcat"] .seg-tabs,
 [data-theme="pinkcat"] .period-stepper,
 [data-theme="pinkcat"] .banner-soft,
@@ -3542,7 +3564,8 @@ a:focus-visible,
 [data-theme="pinkcat"] .theme-switch-pill,
 [data-theme="pinkcat"] .theme-popover,
 [data-theme="pinkcat"] .report-progress-row,
-[data-theme="pinkcat"] .settings-metric-pill {
+[data-theme="pinkcat"] .settings-metric-pill,
+[data-theme="pinkcat"] .report-drill-banner {
   border-color: #f3a6c7;
 }
 [data-theme="pinkcat"] .seg-tabs,

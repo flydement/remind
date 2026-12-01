@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
+  BookOpenText,
   Check,
   Columns3,
   FastForward,
@@ -15,6 +17,7 @@ import {
   X
 } from 'lucide-react'
 import type { WorkItem, WorkStatus } from '@shared/types'
+import { matchReportMetric, type ReportPeriodFilter } from '@shared/reports'
 import { formatDateCn, isPastDue, isSameDay, relativeDaysLabel } from '@shared/time'
 import PageHead from '../components/PageHead'
 import QuickComposer from '../components/QuickComposer'
@@ -45,10 +48,16 @@ function readStored<T extends string>(key: string, allowed: readonly T[], fallba
 
 export default function WorkPage({
   app,
-  initialFilter
+  initialFilter,
+  reportFilter,
+  onClearReportFilter,
+  onBackToReports
 }: {
   app: ReturnType<typeof useAppState>
   initialFilter?: WorkFilter | null
+  reportFilter?: ReportPeriodFilter | null
+  onClearReportFilter?: () => void
+  onBackToReports?: () => void
 }) {
   const [view, setView] = useState<ViewMode>(() => readStored('rian-work-view', ['list', 'kanban'] as const, 'list'))
   const [filter, setFilter] = useState<WorkFilter>(initialFilter ?? 'open')
@@ -87,6 +96,18 @@ export default function WorkPage({
     }
   }, [initialFilter])
 
+  useEffect(() => {
+    if (reportFilter) {
+      setView('list')
+      setActiveTag(null)
+      setOnlyHigh(false)
+      setQuery('')
+      if (reportFilter.metric === 'created') {
+        setSortBy('created')
+      }
+    }
+  }, [reportFilter])
+
   const allTags = useMemo(() => {
     const set = new Set<string>()
     for (const w of app.state.workItems) {
@@ -98,6 +119,12 @@ export default function WorkPage({
   const baseMatched = useMemo(() => {
     const q = query.trim().toLowerCase()
     return app.state.workItems.filter((w) => {
+      if (
+        reportFilter &&
+        !matchReportMetric(w, reportFilter.periodStart, reportFilter.periodEnd, reportFilter.refAt, reportFilter.metric)
+      ) {
+        return false
+      }
       if (onlyHigh && w.priority !== 'high') return false
       if (activeTag && !w.tags.includes(activeTag)) return false
       if (!q) return true
@@ -109,7 +136,7 @@ export default function WorkPage({
         (w.subtasks?.some((s) => s.title.toLowerCase().includes(q)) ?? false)
       )
     })
-  }, [app.state.workItems, onlyHigh, activeTag, query])
+  }, [app.state.workItems, reportFilter, onlyHigh, activeTag, query])
 
   const sortItems = (arr: WorkItem[], mode: SortBy, forDone = false): WorkItem[] => {
     return [...arr].sort((a, b) => {
@@ -134,6 +161,9 @@ export default function WorkPage({
   }
 
   const listItems = useMemo(() => {
+    if (reportFilter) {
+      return sortItems(baseMatched, sortBy, reportFilter.metric === 'done')
+    }
     const filtered = baseMatched.filter((w) => {
       if (filter === 'done') return w.status === 'done'
       if (filter === 'open') return w.status !== 'done'
@@ -143,7 +173,7 @@ export default function WorkPage({
       return true
     })
     return sortItems(filtered, sortBy, filter === 'done')
-  }, [baseMatched, filter, sortBy, app.now])
+  }, [baseMatched, reportFilter, filter, sortBy, app.now])
 
   const groupedSections = useMemo<WorkSection[] | null>(() => {
     if (sortBy !== 'due' || (filter !== 'open' && filter !== 'all') || listItems.length === 0) {
@@ -328,6 +358,7 @@ export default function WorkPage({
     setQuery('')
     setActiveTag(null)
     setOnlyHigh(false)
+    onClearReportFilter?.()
   }
 
   return (
@@ -365,6 +396,37 @@ export default function WorkPage({
         }}
       />
 
+      {reportFilter ? (
+        <div className="report-drill-banner">
+          <div className="report-drill-info">
+            <BookOpenText size={16} color="var(--primary)" />
+            <span>
+              来自「<b>{reportFilter.reportTitle}</b>」·{' '}
+              <span className="tag primary">{reportFilter.metricLabel}</span>（共 {listItems.length} 项）
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {onBackToReports ? (
+              <button type="button" className="btn ghost small" onClick={onBackToReports}>
+                <ArrowLeft size={13} />
+                返回周报月报
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                onClearReportFilter?.()
+                setFilter('open')
+              }}
+            >
+              <X size={13} />
+              清除周期筛选
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       <div className="work-toolbar">
         {view === 'list' ? (
           <div className="seg-tabs">
@@ -381,8 +443,11 @@ export default function WorkPage({
               <button
                 key={id}
                 type="button"
-                className={filter === id ? 'on' : ''}
-                onClick={() => setFilter(id)}
+                className={!reportFilter && filter === id ? 'on' : ''}
+                onClick={() => {
+                  if (reportFilter) onClearReportFilter?.()
+                  setFilter(id)
+                }}
               >
                 {label}
               </button>

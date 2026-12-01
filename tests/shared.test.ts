@@ -9,7 +9,7 @@ import {
   snoozeWorkItem,
   tickScheduler
 } from '../src/shared/scheduler'
-import { generateReport, upsertReport } from '../src/shared/reports'
+import { generateReport, matchReportMetric, upsertReport } from '../src/shared/reports'
 import { buildExcelFilename, collectMonthlyExcelPlan, generateWorkExcelBytes } from '../src/shared/excel'
 import { addMonthsClamped, inWorkHours, nextWorkday, relativeDaysLabel, toLocalDate } from '../src/shared/time'
 import { EMPTY_STATE, normalizeTheme, THEME_OPTIONS, type AppState, type WorkItem } from '../src/shared/types'
@@ -327,6 +327,32 @@ test('reports: supports executive/concise/warm styles, carryover overdue items, 
   assert.match(execReport.body, /上周遗留/)
   assert.match(execReport.body, /【重点】本周完成项/)
   assert.match(execReport.body, /累计专注投入 50 分钟/)
+
+  // Drill-down filter matches report stats identically
+  const refIso = now.toISOString()
+  assert.deepEqual(
+    state.workItems
+      .filter((w) => matchReportMetric(w, execReport.periodStart, execReport.periodEnd, refIso, 'created'))
+      .map((w) => w.id),
+    ['wk_done']
+  )
+  assert.deepEqual(
+    state.workItems
+      .filter((w) => matchReportMetric(w, execReport.periodStart, execReport.periodEnd, refIso, 'done'))
+      .map((w) => w.id),
+    ['wk_done']
+  )
+  assert.deepEqual(
+    state.workItems
+      .filter((w) => matchReportMetric(w, execReport.periodStart, execReport.periodEnd, refIso, 'overdue'))
+      .map((w) => w.id),
+    ['wk_old']
+  )
+  assert.equal(
+    state.workItems.filter((w) => matchReportMetric(w, execReport.periodStart, execReport.periodEnd, refIso, 'scope'))
+      .length,
+    2
+  )
 
   const conciseReport = generateReport(state, 'weekly', now, 'concise')
   assert.match(conciseReport.body, /完成率 50%/)

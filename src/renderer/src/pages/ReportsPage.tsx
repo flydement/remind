@@ -19,7 +19,13 @@ import {
 } from 'lucide-react'
 import type { ReportKind, ReportStyle } from '@shared/types'
 import { createId } from '@shared/ids'
-import { generateReport, periodOf, upsertReport } from '@shared/reports'
+import {
+  generateReport,
+  periodOf,
+  upsertReport,
+  type ReportMetric,
+  type ReportPeriodFilter
+} from '@shared/reports'
 import { addDays, addMonthsClamped, formatDateTimeCn, toLocalDate } from '@shared/time'
 import PageHead from '../components/PageHead'
 import ExportExcelModal from '../components/ExportExcelModal'
@@ -49,7 +55,13 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export default function ReportsPage({ app }: { app: ReturnType<typeof useAppState> }) {
+export default function ReportsPage({
+  app,
+  onOpenMetric
+}: {
+  app: ReturnType<typeof useAppState>
+  onOpenMetric?: (filter: ReportPeriodFilter) => void
+}) {
   const [kind, setKind] = useState<ReportKind>('weekly')
   const [style, setStyle] = useState<ReportStyle>('executive')
   const [offset, setOffset] = useState(0)
@@ -295,10 +307,36 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
           (current.stats.done + current.stats.pending > 0
             ? Math.round((current.stats.done / (current.stats.done + current.stats.pending)) * 100)
             : 0)
+        const refAt = isLivePreview ? targetDate.toISOString() : current.generatedAt
+        const openMetric = (metric: ReportMetric, metricLabel: string): void => {
+          onOpenMetric?.({
+            reportTitle: current.title,
+            periodStart: current.periodStart,
+            periodEnd: current.periodEnd,
+            refAt,
+            metric,
+            metricLabel
+          })
+        }
+        const bindCardAction = (metric: ReportMetric, metricLabel: string) => ({
+          role: 'button' as const,
+          tabIndex: 0,
+          onClick: () => openMetric(metric, metricLabel),
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              openMetric(metric, metricLabel)
+            }
+          }
+        })
         return (
           <>
             <div className="grid-4" style={{ marginBottom: 16 }}>
-              <div className="card stat stat-primary">
+              <div
+                className="card stat stat-primary clickable"
+                title="点击跳转到工作事项，查看本期纳入完成率统计的全部任务"
+                {...bindCardAction('scope', '阶段交付明细')}
+              >
                 <div className="stat-top">
                   <span>阶段完成率</span>
                   <div className="stat-icon primary">
@@ -310,10 +348,14 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
                     {completionPct}
                     <small className="stat-unit">%</small>
                   </b>
-                  <span className="stat-hint">待跟进 {current.stats.pending} 项</span>
+                  <span className="stat-hint">待跟进 {current.stats.pending} 项 →</span>
                 </div>
               </div>
-              <div className="card stat stat-neutral">
+              <div
+                className="card stat stat-neutral clickable"
+                title="点击跳转到工作事项，查看本期新建的任务"
+                {...bindCardAction('created', '本期新建')}
+              >
                 <div className="stat-top">
                   <span>本期新建</span>
                   <div className="stat-icon">
@@ -322,10 +364,14 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
                 </div>
                 <div className="stat-bottom">
                   <b>{current.stats.created}</b>
-                  <span className="stat-hint">{kind === 'weekly' ? '本周排入' : '本月排入'}</span>
+                  <span className="stat-hint">{kind === 'weekly' ? '本周排入 →' : '本月排入 →'}</span>
                 </div>
               </div>
-              <div className="card stat stat-forest">
+              <div
+                className="card stat stat-forest clickable"
+                title="点击跳转到工作事项，查看本期已完成的交付任务"
+                {...bindCardAction('done', '已完成交付')}
+              >
                 <div className="stat-top">
                   <span>已完成交付</span>
                   <div className="stat-icon forest">
@@ -334,10 +380,14 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
                 </div>
                 <div className="stat-bottom">
                   <b style={{ color: 'var(--forest)' }}>{current.stats.done}</b>
-                  <span className="stat-hint">已汇总成果</span>
+                  <span className="stat-hint">查看已完成 →</span>
                 </div>
               </div>
-              <div className={`card stat ${current.stats.overdue > 0 ? 'stat-danger' : 'stat-neutral'}`}>
+              <div
+                className={`card stat ${current.stats.overdue > 0 ? 'stat-danger' : 'stat-neutral'} clickable`}
+                title="点击跳转到工作事项，查看本期逾期需跟进的任务"
+                {...bindCardAction('overdue', '逾期需跟进')}
+              >
                 <div className="stat-top">
                   <span>逾期需跟进</span>
                   <div className="stat-icon terra">
@@ -348,7 +398,7 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
                   <b style={current.stats.overdue > 0 ? { color: 'var(--danger)' } : undefined}>
                     {current.stats.overdue}
                   </b>
-                  <span className="stat-hint">{current.stats.overdue > 0 ? '建议优先收口' : '全部按期推进'}</span>
+                  <span className="stat-hint">{current.stats.overdue > 0 ? '优先跟进 →' : '查看逾期项 →'}</span>
                 </div>
               </div>
             </div>

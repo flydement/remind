@@ -28,6 +28,7 @@ import {
   X
 } from 'lucide-react'
 import { THEME_OPTIONS, type PageId, type ThemeMode, type WorkItem } from '@shared/types'
+import type { ReportPeriodFilter } from '@shared/reports'
 import { pad2, weekdayCn } from '@shared/time'
 import { useAppState } from './state'
 import { setBaseTitle } from './notify'
@@ -73,6 +74,7 @@ export default function App() {
   const app = useAppState()
   const [page, setPage] = useState<PageId>('today')
   const [workFilter, setWorkFilter] = useState<WorkFilter | null>(null)
+  const [reportWorkFilter, setReportWorkFilter] = useState<ReportPeriodFilter | null>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [themeMenuOpen, setThemeMenuOpen] = useState(false)
   const [mobileThemeOpen, setMobileThemeOpen] = useState(false)
@@ -174,7 +176,16 @@ export default function App() {
   }, [app.reminder, app.dismissReminder, cmdOpen, globalEditing, themeMenuOpen, mobileThemeOpen])
 
   const goWorkWithFilter = (f: WorkFilter): void => {
+    setReportWorkFilter(null)
     setWorkFilter(f)
+    setPage('work')
+  }
+
+  const goWorkFromReport = (rf: ReportPeriodFilter): void => {
+    const initialStatus: WorkFilter =
+      rf.metric === 'done' ? 'done' : rf.metric === 'overdue' ? 'overdue' : 'all'
+    setWorkFilter(initialStatus)
+    setReportWorkFilter(rf)
     setPage('work')
   }
 
@@ -264,7 +275,10 @@ export default function App() {
                 className={page === item.id ? 'active' : ''}
                 title={sidebarCollapsed ? item.label : undefined}
                 onClick={() => {
-                  if (item.id === 'work') setWorkFilter(null)
+                  if (item.id === 'work') {
+                    setWorkFilter(null)
+                    setReportWorkFilter(null)
+                  }
                   setPage(item.id)
                 }}
               >
@@ -488,8 +502,19 @@ export default function App() {
 
         <div className="page-wrap" key={page}>
           {page === 'today' && <TodayPage app={app} go={setPage} goWorkWithFilter={goWorkWithFilter} />}
-          {page === 'work' && <WorkPage app={app} initialFilter={workFilter} />}
-          {page === 'reports' && <ReportsPage app={app} />}
+          {page === 'work' && (
+            <WorkPage
+              app={app}
+              initialFilter={workFilter}
+              reportFilter={reportWorkFilter}
+              onClearReportFilter={() => setReportWorkFilter(null)}
+              onBackToReports={() => {
+                setReportWorkFilter(null)
+                setPage('reports')
+              }}
+            />
+          )}
+          {page === 'reports' && <ReportsPage app={app} onOpenMetric={goWorkFromReport} />}
           {page === 'quotes' && <QuotesPage app={app} />}
           {page === 'health' && <HealthPage app={app} />}
           {page === 'settings' && <SettingsPage app={app} />}
@@ -513,7 +538,10 @@ export default function App() {
               key={item.id}
               className={page === item.id ? 'active' : ''}
               onClick={() => {
-                if (item.id === 'work') setWorkFilter(null)
+                if (item.id === 'work') {
+                  setWorkFilter(null)
+                  setReportWorkFilter(null)
+                }
                 setPage(item.id)
               }}
             >
