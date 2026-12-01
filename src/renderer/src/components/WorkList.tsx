@@ -89,7 +89,7 @@ export default function WorkList({
 
         return (
           <div
-            className={`work ${isDone ? 'done' : ''} ${overdue ? 'overdue' : ''} ${w.pinned && !isDone ? 'pinned' : ''}`}
+            className={`work ${isDone ? 'done' : ''} ${isDoing ? 'doing' : ''} ${overdue ? 'overdue' : ''} ${w.pinned && !isDone ? 'pinned' : ''}`}
             key={w.id}
           >
             <button

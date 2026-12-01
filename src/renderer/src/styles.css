@@ -1970,17 +1970,17 @@ body { overflow: hidden; }
 
 .theme-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
-  gap: 10px;
-  margin-top: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
 }
 .theme-card {
   appearance: none;
   border: 1.5px solid var(--line-strong);
   background: var(--card-subtle);
   color: var(--ink);
-  border-radius: var(--radius-sm);
-  padding: 12px 13px;
+  border-radius: 15px;
+  padding: 13px 14px;
   text-align: left;
   cursor: pointer;
   transition: all 0.15s var(--ease);
@@ -3382,12 +3382,167 @@ a:focus-visible,
   text-decoration: underline;
 }
 
+/* === V2.6 Quotes Gallery, Report Progress, Settings Metrics & Task Polish === */
+.focus-widget {
+  border-radius: 16px;
+}
+.focus-clock {
+  font-size: 16px;
+}
+
+.work.doing:not(.overdue) {
+  border-left: 4px solid var(--primary);
+}
+.work .title:hover .title-text {
+  color: var(--primary);
+}
+
+.switch b {
+  font-size: 14.5px;
+}
+
+.report-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--card-subtle);
+  border: 1px solid var(--line);
+  margin-top: 4px;
+}
+.report-paper {
+  border-radius: 16px;
+  padding: 20px 24px;
+}
+.report {
+  font-size: 14.5px;
+  line-height: 1.85;
+}
+
+.quote-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.quote-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+}
+.quote-card.disabled {
+  opacity: 0.62;
+}
+.quote-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.quote-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.quote-card-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.62;
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.quote-card-answer {
+  font-size: 13px;
+  color: var(--ink-soft);
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: var(--card-subtle);
+  border: 1px dashed var(--line-strong);
+}
+
+.theme-mini-preview {
+  height: 52px;
+  border-radius: 10px;
+}
+
+.settings-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.settings-metric-pill {
+  background: var(--card-subtle);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.settings-metric-pill b {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.settings-metric-pill span {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.form-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1080px) {
+  .theme-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 920px) {
+  .form-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .quote-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .quote-card {
+    padding: 14px;
+  }
+  .report-paper {
+    padding: 14px 15px;
+  }
+  .report {
+    font-size: 13.5px;
+  }
+  .settings-metrics {
+    gap: 8px;
+  }
+  .settings-metric-pill {
+    padding: 9px 10px;
+  }
+  .settings-metric-pill b {
+    font-size: 17px;
+  }
+}
+
 [data-theme="pinkcat"] .seg-tabs,
 [data-theme="pinkcat"] .period-stepper,
 [data-theme="pinkcat"] .banner-soft,
 [data-theme="pinkcat"] .foot-pill-btn,
 [data-theme="pinkcat"] .theme-switch-pill,
-[data-theme="pinkcat"] .theme-popover {
+[data-theme="pinkcat"] .theme-popover,
+[data-theme="pinkcat"] .report-progress-row,
+[data-theme="pinkcat"] .settings-metric-pill {
   border-color: #f3a6c7;
 }
 [data-theme="pinkcat"] .seg-tabs,

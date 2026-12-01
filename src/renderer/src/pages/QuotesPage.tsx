@@ -38,11 +38,12 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
   const [showAnswer, setShowAnswer] = useState(false)
   const [copiedHero, setCopiedHero] = useState(false)
   const [copiedRowId, setCopiedRowId] = useState<string | null>(null)
-  const [tab, setTab] = useState<'schedule' | 'library'>('schedule')
+  const [tab, setTab] = useState<'schedule' | 'library'>('library')
   const [adding, setAdding] = useState(false)
   const [kindFilter, setKindFilter] = useState<'all' | QuoteKind>('all')
+  const [onlyEnabled, setOnlyEnabled] = useState(false)
   const [search, setSearch] = useState('')
-  const [visibleLimit, setVisibleLimit] = useState(40)
+  const [visibleLimit, setVisibleLimit] = useState(30)
   const [newKind, setNewKind] = useState<QuoteKind>('motivation')
   const [newContent, setNewContent] = useState('')
   const [newAnswer, setNewAnswer] = useState('')
@@ -167,21 +168,28 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
     const q = search.trim().toLowerCase()
     return app.state.quotes.filter((item) => {
       if (kindFilter !== 'all' && item.kind !== kindFilter) return false
+      if (onlyEnabled && !item.enabled) return false
       if (!q) return true
       return (
         item.content.toLowerCase().includes(q) ||
         (item.answer?.toLowerCase().includes(q) ?? false)
       )
     })
-  }, [app.state.quotes, kindFilter, search])
+  }, [app.state.quotes, kindFilter, onlyEnabled, search])
+
+  const scheduleSummary = s.enabled
+    ? s.frequency === 'once'
+      ? `每日 ${s.time}`
+      : `每 ${s.intervalMinutes}m`
+    : '已暂停'
 
   return (
     <>
       <PageHead
         title="语言文库"
-        sub="定时推送工作寄语、思维问答或轻松短句，支持一键复制、筛选检索与扩充词条。"
+        sub={`内置 ${app.state.quotes.length} 条工作寄语、思维问答与轻松短句，支持一键换句、复制收藏与定时推送。`}
         right={
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
               className="btn ghost small"
               onClick={() => {
@@ -189,11 +197,11 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
                 setAdding((v) => !v)
               }}
             >
-              <Plus size={13} />
+              <Plus size={14} />
               新增词条
             </button>
             <button className="btn small" onClick={pushNow}>
-              <Shuffle size={13} />
+              <Shuffle size={14} />
               随机抽取并推送
             </button>
           </div>
@@ -201,17 +209,31 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
       />
 
       {today ? (
-        <div className="card quote-hero" style={{ marginBottom: 18 }}>
-          <div className="section-head" style={{ marginBottom: 4 }}>
+        <div className="card quote-hero" style={{ marginBottom: 16 }}>
+          <div className="section-head" style={{ marginBottom: 6 }}>
             <div className="quote-kind">当前卡片 · {KIND_LABEL[today.kind]}</div>
-            <button
-              type="button"
-              className="icon-btn"
-              title="复制当前句"
-              onClick={() => void handleCopyHero()}
-            >
-              {copiedHero ? <Check size={14} color="var(--forest)" /> : <Copy size={13} />}
-            </button>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() => {
+                  setShowAnswer(false)
+                  app.shuffleQuote()
+                }}
+              >
+                <Shuffle size={13} />
+                换一条
+              </button>
+              <button
+                type="button"
+                className="btn ghost small"
+                title="复制当前句"
+                onClick={() => void handleCopyHero()}
+              >
+                {copiedHero ? <Check size={13} color="var(--forest)" /> : <Copy size={13} />}
+                {copiedHero ? '已复制' : '复制'}
+              </button>
+            </div>
           </div>
           <p className="quote-body">{today.content}</p>
           {today.answer ? (
@@ -233,15 +255,54 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
         </div>
       ) : null}
 
-      <div style={{ marginBottom: 14 }}>
+      <div className="work-toolbar" style={{ marginBottom: 14 }}>
         <div className="seg-tabs">
-          <button type="button" className={tab === 'schedule' ? 'on' : ''} onClick={() => setTab('schedule')}>
-            推送计划配置
-          </button>
           <button type="button" className={tab === 'library' ? 'on' : ''} onClick={() => setTab('library')}>
-            管理词条库（{app.state.quotes.length} 条）
+            词条库（{app.state.quotes.length}）
+          </button>
+          <button type="button" className={tab === 'schedule' ? 'on' : ''} onClick={() => setTab('schedule')}>
+            推送计划 · {scheduleSummary}
           </button>
         </div>
+
+        {tab === 'library' ? (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {missingBuiltinCount > 0 ? (
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={restoreBuiltinQuotes}
+                title="补充尚未收录或曾被删除的内置词条"
+              >
+                <RotateCcw size={13} />
+                补全内置词条 (+{missingBuiltinCount})
+              </button>
+            ) : null}
+            <div className="search-wrap">
+              <Search size={14} className="search-icon" />
+              <input
+                className="search-bar"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value)
+                  setVisibleLimit(30)
+                }}
+                placeholder="检索文库内容..."
+              />
+              {search ? (
+                <button
+                  className="search-clear"
+                  onClick={() => {
+                    setSearch('')
+                    setVisibleLimit(30)
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {tab === 'schedule' ? (
@@ -257,21 +318,25 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
             />
           </div>
 
-          <div className="field" style={{ marginTop: 12 }}>
+          <div className="field" style={{ marginTop: 14 }}>
             <label>推送模式</label>
-            <div className="filters" style={{ margin: 0 }}>
-              <button
-                className={`chip ${s.frequency === 'once' ? 'on' : ''}`}
-                onClick={() => patchSchedule({ frequency: 'once' }, true)}
-              >
-                每日固定时间
-              </button>
-              <button
-                className={`chip ${s.frequency === 'interval' ? 'on' : ''}`}
-                onClick={() => patchSchedule({ frequency: 'interval' }, true)}
-              >
-                时段内按间隔循环
-              </button>
+            <div>
+              <div className="seg-tabs">
+                <button
+                  type="button"
+                  className={s.frequency === 'once' ? 'on' : ''}
+                  onClick={() => patchSchedule({ frequency: 'once' }, true)}
+                >
+                  每日固定时间
+                </button>
+                <button
+                  type="button"
+                  className={s.frequency === 'interval' ? 'on' : ''}
+                  onClick={() => patchSchedule({ frequency: 'interval' }, true)}
+                >
+                  时段内按间隔循环
+                </button>
+              </div>
             </div>
           </div>
 
@@ -356,10 +421,10 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
       ) : (
         <>
           {adding ? (
-            <div className="card" style={{ marginBottom: 16 }}>
+            <div className="card" style={{ marginBottom: 14 }}>
               <div className="section-head">
                 <h3>
-                  <MessageSquarePlus size={15} color="var(--primary)" /> 新增自定义词条
+                  <MessageSquarePlus size={16} color="var(--primary)" /> 新增自定义词条
                 </h3>
                 <button className="icon-btn" onClick={() => setAdding(false)} title="收起">
                   <X size={14} />
@@ -396,126 +461,104 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
             </div>
           ) : null}
 
-          <div className="work-toolbar">
-            <div className="filters" style={{ marginBottom: 0 }}>
+          <div className="filters" style={{ marginBottom: 12 }}>
+            <button
+              type="button"
+              className={`sample-pill ${kindFilter === 'all' ? 'active' : ''}`}
+              onClick={() => {
+                setKindFilter('all')
+                setVisibleLimit(30)
+              }}
+            >
+              全部 ({app.state.quotes.length})
+            </button>
+            {(Object.keys(KIND_LABEL) as QuoteKind[]).map((k) => (
               <button
-                className={`chip ${kindFilter === 'all' ? 'on' : ''}`}
+                key={k}
+                type="button"
+                className={`sample-pill ${kindFilter === k ? 'active' : ''}`}
                 onClick={() => {
-                  setKindFilter('all')
-                  setVisibleLimit(40)
+                  setKindFilter(k)
+                  setVisibleLimit(30)
                 }}
               >
-                全部 ({app.state.quotes.length})
+                {KIND_LABEL[k]} ({kindCounts[k]})
               </button>
-              {(Object.keys(KIND_LABEL) as QuoteKind[]).map((k) => (
-                <button
-                  key={k}
-                  className={`chip ${kindFilter === k ? 'on' : ''}`}
-                  onClick={() => {
-                    setKindFilter(k)
-                    setVisibleLimit(40)
-                  }}
-                >
-                  {KIND_LABEL[k]} ({kindCounts[k]})
-                </button>
-              ))}
-            </div>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              {missingBuiltinCount > 0 ? (
-                <button
-                  type="button"
-                  className="btn ghost small"
-                  onClick={restoreBuiltinQuotes}
-                  title="补充尚未收录或曾被删除的内置词条"
-                >
-                  <RotateCcw size={12} />
-                  补全内置词条 (+{missingBuiltinCount})
-                </button>
-              ) : null}
-              <div className="search-wrap">
-                <Search size={14} className="search-icon" />
-                <input
-                  className="search-bar"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value)
-                    setVisibleLimit(40)
-                  }}
-                  placeholder="检索文库内容..."
-                />
-                {search ? (
-                  <button
-                    className="search-clear"
-                    onClick={() => {
-                      setSearch('')
-                      setVisibleLimit(40)
-                    }}
-                  >
-                    <X size={13} />
-                  </button>
-                ) : null}
-              </div>
-            </div>
+            ))}
+            <button
+              type="button"
+              className={`sample-pill ${onlyEnabled ? 'active' : ''}`}
+              onClick={() => {
+                setOnlyEnabled((v) => !v)
+                setVisibleLimit(30)
+              }}
+            >
+              仅看已启用
+            </button>
           </div>
 
-          <div className="card">
-            <div className="work-list">
-              {filteredQuotes.length ? (
-                filteredQuotes.slice(0, visibleLimit).map((q) => (
-                  <div className={`work ${q.enabled ? '' : 'done'}`} key={q.id}>
-                    <button
-                      className={`check ${q.enabled ? 'on' : ''}`}
-                      title={q.enabled ? '点击停用' : '点击启用'}
-                      onClick={() =>
-                        app.patch((st) => ({
-                          ...st,
-                          quotes: st.quotes.map((x) => (x.id === q.id ? { ...x, enabled: !x.enabled } : x))
-                        }))
-                      }
-                    />
-                    <div>
-                      <p className="title" style={{ textDecoration: 'none' }}>
-                        {q.content}
-                      </p>
-                      <p className="meta">
-                        <span className="tag">{KIND_LABEL[q.kind]}</span>
-                        <span>{q.answer ? `答案：${q.answer}` : q.enabled ? '已加入推送池' : '已停用'}</span>
-                      </p>
+          {filteredQuotes.length ? (
+            <>
+              <div className="quote-grid">
+                {filteredQuotes.slice(0, visibleLimit).map((q) => {
+                  const tagTone = q.kind === 'motivation' ? 'primary' : q.kind === 'riddle' ? 'warn' : 'accent'
+                  return (
+                    <div className={`card quote-card ${q.enabled ? '' : 'disabled'}`} key={q.id}>
+                      <div className="quote-card-top">
+                        <span className={`tag ${tagTone}`}>{KIND_LABEL[q.kind]}</span>
+                        <div className="quote-card-actions">
+                          <button
+                            type="button"
+                            className={`icon-btn ${copiedRowId === q.id ? 'active' : ''}`}
+                            title={copiedRowId === q.id ? '已复制' : '复制词条'}
+                            onClick={() => void handleCopyRow(q)}
+                          >
+                            {copiedRowId === q.id ? <Check size={14} color="var(--forest)" /> : <Copy size={14} />}
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            title="删除词条（支持撤销）"
+                            onClick={() => deleteQuote(q)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className={`toggle ${q.enabled ? 'on' : ''}`}
+                            title={q.enabled ? '点击停用推送' : '点击启用推送'}
+                            onClick={() =>
+                              app.patch((st) => ({
+                                ...st,
+                                quotes: st.quotes.map((x) => (x.id === q.id ? { ...x, enabled: !x.enabled } : x))
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+                      <p className="quote-card-text">{q.content}</p>
+                      {q.answer ? <div className="quote-card-answer">答案：{q.answer}</div> : null}
                     </div>
-                    <div className="work-actions">
-                      <button
-                        className={`icon-btn ${copiedRowId === q.id ? 'active' : 'hover-reveal'}`}
-                        title={copiedRowId === q.id ? '已复制' : '复制词条'}
-                        onClick={() => void handleCopyRow(q)}
-                      >
-                        {copiedRowId === q.id ? <Check size={13} color="var(--forest)" /> : <Copy size={13} />}
-                      </button>
-                      <button
-                        className="icon-btn hover-reveal"
-                        title="删除词条（支持撤销）"
-                        onClick={() => deleteQuote(q)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div className="empty">没有匹配的文库词条。</div>
-              )}
-            </div>
-            {filteredQuotes.length > visibleLimit ? (
-              <div style={{ display: 'flex', justifyContent: 'center', marginTop: 14 }}>
-                <button
-                  type="button"
-                  className="btn ghost small"
-                  onClick={() => setVisibleLimit((n) => n + 40)}
-                >
-                  展开更多（已显示 {visibleLimit} / {filteredQuotes.length} 条）
-                </button>
+                  )
+                })}
               </div>
-            ) : null}
-          </div>
+              {filteredQuotes.length > visibleLimit ? (
+                <div style={{ display: 'flex', justifyContent: 'center', marginTop: 16 }}>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    onClick={() => setVisibleLimit((n) => n + 30)}
+                  >
+                    展开更多（已显示 {visibleLimit} / {filteredQuotes.length} 条）
+                  </button>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="card">
+              <div className="empty">没有匹配的文库词条。</div>
+            </div>
+          )}
         </>
       )}
     </>

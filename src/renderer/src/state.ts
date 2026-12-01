@@ -296,6 +296,21 @@ export function useAppState() {
     })
   }, [])
 
+  const extendFocus = useCallback((extraMinutes = 5) => {
+    const addSec = Math.max(1, extraMinutes) * 60
+    setFocusTimer((prev) => {
+      if (!prev.active) return prev
+      if (!prev.paused && focusEndAtRef.current) {
+        focusEndAtRef.current += addSec * 1000
+      }
+      return {
+        ...prev,
+        totalSeconds: prev.totalSeconds + addSec,
+        remainingSeconds: prev.remainingSeconds + addSec
+      }
+    })
+  }, [])
+
   const stopFocus = useCallback(() => {
     const cur = focusTimerRef.current
     const endAt = focusEndAtRef.current
@@ -873,6 +888,7 @@ export function useAppState() {
     defaultFocusMinutes: state.settings.focusMinutesDefault ?? 25,
     startFocus,
     pauseResumeFocus,
+    extendFocus,
     stopFocus,
     reminder: reminderQueue[0] ?? null,
     dismissReminder,

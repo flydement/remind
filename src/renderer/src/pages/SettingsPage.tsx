@@ -169,7 +169,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
           </button>
         </div>
 
-        <div className="form-grid" style={{ marginTop: 14 }}>
+        <div className="form-grid form-grid-3" style={{ marginTop: 14 }}>
           <div className="field">
             <label>默认工作开始时间</label>
             <input
@@ -214,6 +214,8 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
               <option value={60}>60 分钟（长时段沉浸）</option>
             </select>
           </div>
+        </div>
+        <div className="form-grid" style={{ marginTop: 12 }}>
           <div className="field">
             <label>默认部门（Excel 台账署名）</label>
             <input
@@ -278,18 +280,32 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
 
         <div className="card">
           <h3>
-            <Database size={15} color="var(--forest)" /> 本地数据备份与迁移
+            <Database size={16} color="var(--forest)" /> 本地数据备份与迁移
           </h3>
-          <p className="muted" style={{ marginTop: 0, lineHeight: 1.6 }}>
-            所有数据均安全保存在本地（当前含 {app.state.workItems.length} 项任务、{app.state.reports.length} 份周月报、累计专注 {app.stats.totalFocusMinutes} 分钟）。跨设备迁移或清理浏览器前建议导出备份。
+          <div className="settings-metrics">
+            <div className="settings-metric-pill">
+              <b>{app.state.workItems.length}</b>
+              <span>工作事项</span>
+            </div>
+            <div className="settings-metric-pill">
+              <b>{app.state.reports.length}</b>
+              <span>归档周月报</span>
+            </div>
+            <div className="settings-metric-pill">
+              <b>{app.stats.totalFocusMinutes}m</b>
+              <span>累计专注</span>
+            </div>
+          </div>
+          <p className="muted" style={{ margin: '10px 0 0', lineHeight: 1.6 }}>
+            所有数据均安全保存在本地，跨设备迁移或清理浏览器前可一键导出 JSON 备份随时恢复。
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
             <button className="btn small" onClick={handleExport}>
-              <Download size={13} />
+              <Download size={14} />
               导出 JSON 备份
             </button>
             <button className="btn ghost small" onClick={() => fileRef.current?.click()}>
-              <Upload size={13} />
+              <Upload size={14} />
               导入 JSON 恢复
             </button>
             <input

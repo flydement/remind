@@ -317,6 +317,13 @@ export default function App() {
                     {app.focusTimer.paused ? <Play size={13} /> : <Pause size={13} />}
                     {app.focusTimer.paused ? '继续' : '暂停'}
                   </button>
+                  <button
+                    className="mini-btn ghost"
+                    title="延长 5 分钟"
+                    onClick={() => app.extendFocus(5)}
+                  >
+                    +5m
+                  </button>
                   <button className="mini-btn ghost" onClick={app.stopFocus}>
                     <Square size={12} />
                     结束

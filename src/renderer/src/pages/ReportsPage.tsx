@@ -289,63 +289,86 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
         </div>
       ) : null}
 
-      <div className="grid-4" style={{ marginBottom: 18 }}>
-        <div className="card stat">
-          <div className="stat-top">
-            <span>阶段完成率</span>
-            <div className="stat-icon primary">
-              <Percent size={15} />
+      {(() => {
+        const completionPct =
+          current.stats.completionRate ??
+          (current.stats.done + current.stats.pending > 0
+            ? Math.round((current.stats.done / (current.stats.done + current.stats.pending)) * 100)
+            : 0)
+        return (
+          <>
+            <div className="grid-4" style={{ marginBottom: 16 }}>
+              <div className="card stat stat-primary">
+                <div className="stat-top">
+                  <span>阶段完成率</span>
+                  <div className="stat-icon primary">
+                    <Percent size={18} />
+                  </div>
+                </div>
+                <div className="stat-bottom">
+                  <b>
+                    {completionPct}
+                    <small className="stat-unit">%</small>
+                  </b>
+                  <span className="stat-hint">待跟进 {current.stats.pending} 项</span>
+                </div>
+              </div>
+              <div className="card stat stat-neutral">
+                <div className="stat-top">
+                  <span>本期新建</span>
+                  <div className="stat-icon">
+                    <FilePlus2 size={18} />
+                  </div>
+                </div>
+                <div className="stat-bottom">
+                  <b>{current.stats.created}</b>
+                  <span className="stat-hint">{kind === 'weekly' ? '本周排入' : '本月排入'}</span>
+                </div>
+              </div>
+              <div className="card stat stat-forest">
+                <div className="stat-top">
+                  <span>已完成交付</span>
+                  <div className="stat-icon forest">
+                    <CheckCircle2 size={18} />
+                  </div>
+                </div>
+                <div className="stat-bottom">
+                  <b style={{ color: 'var(--forest)' }}>{current.stats.done}</b>
+                  <span className="stat-hint">已汇总成果</span>
+                </div>
+              </div>
+              <div className={`card stat ${current.stats.overdue > 0 ? 'stat-danger' : 'stat-neutral'}`}>
+                <div className="stat-top">
+                  <span>逾期需跟进</span>
+                  <div className="stat-icon terra">
+                    <AlertCircle size={18} />
+                  </div>
+                </div>
+                <div className="stat-bottom">
+                  <b style={current.stats.overdue > 0 ? { color: 'var(--danger)' } : undefined}>
+                    {current.stats.overdue}
+                  </b>
+                  <span className="stat-hint">{current.stats.overdue > 0 ? '建议优先收口' : '全部按期推进'}</span>
+                </div>
+              </div>
             </div>
-          </div>
-          <b>
-            {current.stats.completionRate ??
-              (current.stats.done + current.stats.pending > 0
-                ? Math.round((current.stats.done / (current.stats.done + current.stats.pending)) * 100)
-                : 0)}
-            %
-          </b>
-        </div>
-        <div className="card stat">
-          <div className="stat-top">
-            <span>本期新建</span>
-            <div className="stat-icon">
-              <FilePlus2 size={15} />
-            </div>
-          </div>
-          <b>{current.stats.created}</b>
-        </div>
-        <div className="card stat">
-          <div className="stat-top">
-            <span>已完成交付</span>
-            <div className="stat-icon forest">
-              <CheckCircle2 size={15} />
-            </div>
-          </div>
-          <b style={{ color: 'var(--forest)' }}>{current.stats.done}</b>
-        </div>
-        <div className="card stat">
-          <div className="stat-top">
-            <span>逾期需跟进</span>
-            <div className="stat-icon terra">
-              <AlertCircle size={15} />
-            </div>
-          </div>
-          <b style={current.stats.overdue > 0 ? { color: 'var(--danger)' } : undefined}>{current.stats.overdue}</b>
-        </div>
-      </div>
 
-      <div className="card">
-        <div className="section-head">
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h3>{current.title}</h3>
-              {isLivePreview ? <span className="tag primary">实时草稿</span> : <span className="tag accent">已归档</span>}
-            </div>
-            <p className="muted" style={{ margin: '4px 0 0' }}>
-              {isLivePreview ? '随最新事项实时计算' : `归档于 ${formatDateTimeCn(current.generatedAt)}`} · 统计区间{' '}
-              {activePeriodLabel}
-            </p>
-          </div>
+            <div className="card">
+              <div className="section-head">
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <h3>{current.title}</h3>
+                    {isLivePreview ? (
+                      <span className="tag primary">实时草稿</span>
+                    ) : (
+                      <span className="tag accent">已归档</span>
+                    )}
+                  </div>
+                  <p className="muted" style={{ margin: '4px 0 0' }}>
+                    {isLivePreview ? '随最新事项实时计算' : `归档于 ${formatDateTimeCn(current.generatedAt)}`} ·
+                    统计区间 {activePeriodLabel}
+                  </p>
+                </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {archived ? (
               <button
@@ -391,20 +414,33 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
           </div>
         </div>
 
-        {editingBody !== null ? (
-          <div style={{ marginTop: 12 }}>
-            <textarea
-              className="report-editor"
-              value={editingBody}
-              onChange={(e) => setEditingBody(e.target.value)}
-            />
-          </div>
-        ) : (
-          <div className="report-paper">
-            <div className="report">{current.body}</div>
-          </div>
-        )}
-      </div>
+              <div className="report-progress-row">
+                <span className="muted">本期交付进度</span>
+                <div className="sidebar-progress" style={{ flex: 1, margin: 0, height: 7 }}>
+                  <div className="sidebar-progress-bar" style={{ width: `${completionPct}%` }} />
+                </div>
+                <strong style={{ fontSize: 13, color: 'var(--forest)', fontVariantNumeric: 'tabular-nums' }}>
+                  {completionPct}%
+                </strong>
+              </div>
+
+              {editingBody !== null ? (
+                <div style={{ marginTop: 12 }}>
+                  <textarea
+                    className="report-editor"
+                    value={editingBody}
+                    onChange={(e) => setEditingBody(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className="report-paper">
+                  <div className="report">{current.body}</div>
+                </div>
+              )}
+            </div>
+          </>
+        )
+      })()}
 
       <ExportExcelModal open={excelOpen} app={app} onClose={() => setExcelOpen(false)} />
     </>
