@@ -204,23 +204,36 @@ export default function App() {
         )
       : 0
 
+  const custom = app.customAppearance
+  const brandName = custom?.brandName || '小猫工作助手'
+  const isPinkCat = app.theme === 'pinkcat'
+  const brandSubtitle = custom?.brandSubtitle || (isPinkCat ? '粉萌喵喵 · 治愈陪伴中' : '日程追踪与效率中枢')
+
   useEffect(() => {
     if (app.focusTimer.active) {
       const clock = `${pad2(focusMin)}:${pad2(focusSec)}`
       const prefix = app.focusTimer.paused ? '⏸' : app.focusTimer.mode === 'focus' ? '⏱' : '☕'
       const stateText = app.focusTimer.paused ? '已暂停' : app.focusTimer.mode === 'focus' ? '专注中' : '休息中'
-      setBaseTitle(`${prefix} ${clock} ${stateText} · 小猫工作助手`)
+      setBaseTitle(`${prefix} ${clock} ${stateText} · ${brandName}`)
     } else if (app.stats.unreadInbox > 0) {
-      setBaseTitle(`(${app.stats.unreadInbox}) 小猫工作助手 · 任务与效率中枢`)
+      setBaseTitle(`(${app.stats.unreadInbox}) ${brandName} · ${brandSubtitle}`)
     } else {
-      setBaseTitle('小猫工作助手 · 任务与效率中枢')
+      setBaseTitle(`${brandName} · ${brandSubtitle}`)
     }
-  }, [app.focusTimer.active, app.focusTimer.paused, app.focusTimer.mode, focusMin, focusSec, app.stats.unreadInbox])
+  }, [
+    app.focusTimer.active,
+    app.focusTimer.paused,
+    app.focusTimer.mode,
+    focusMin,
+    focusSec,
+    app.stats.unreadInbox,
+    brandName,
+    brandSubtitle
+  ])
 
   const focusPresets = Array.from(new Set([15, app.defaultFocusMinutes, 45])).sort((a, b) => a - b)
   const ThemeIcon = THEME_ICON[app.theme] ?? Sun
-  const isPinkCat = app.theme === 'pinkcat'
-  const activeLogo = isPinkCat ? pinkCatAvatar : logoSvg
+  const activeLogo = custom?.logoImage || (isPinkCat ? pinkCatAvatar : logoSvg)
   const pinkCatMood = app.focusTimer.active
     ? app.focusTimer.mode === 'focus'
       ? '专注中，喵喵陪你冲刺~'
@@ -235,18 +248,24 @@ export default function App() {
 
   return (
     <div className={`app ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+      {custom?.bgImage ? (
+        <div className="custom-bg-layer" aria-hidden="true">
+          <img className="custom-bg-img" src={custom.bgImage} alt="" />
+          <div className="custom-bg-scrim" />
+        </div>
+      ) : null}
       <aside className="sidebar">
         <div className="brand">
           <img
-            className={`brand-mark ${isPinkCat ? 'pinkcat-brand-mark' : ''}`}
+            className={`brand-mark ${isPinkCat && !custom?.logoImage ? 'pinkcat-brand-mark' : ''}`}
             src={activeLogo}
-            alt="小猫工作助手"
+            alt={brandName}
             onClick={() => setPage('today')}
             style={{ cursor: 'pointer' }}
           />
           <div className="brand-text">
-            <h1>小猫工作助手</h1>
-            <p>{isPinkCat ? '粉萌喵喵 · 治愈陪伴中' : '日程追踪与效率中枢'}</p>
+            <h1>{brandName}</h1>
+            <p>{brandSubtitle}</p>
           </div>
           <button
             type="button"
@@ -432,7 +451,7 @@ export default function App() {
               onClick={() => setThemeMenuOpen((v) => !v)}
               title={`当前主题：${THEME_NAME[app.theme]}（点击快速切换）`}
             >
-              <i style={{ background: activeThemeObj.colors[2] }} />
+              <i style={{ background: custom?.accentColor ?? activeThemeObj.colors[2] }} />
               <span>{activeThemeObj.name}</span>
               <ChevronDown size={12} />
             </button>
@@ -443,8 +462,8 @@ export default function App() {
       <main className="main" ref={mainRef}>
         <header className="mobile-topbar">
           <div className="mobile-brand" onClick={() => setPage('today')}>
-            <img src={activeLogo} alt="小猫工作助手" />
-            <span>小猫工作助手</span>
+            <img src={activeLogo} alt={brandName} />
+            <span>{brandName}</span>
           </div>
           <div className="mobile-actions" ref={mobileThemeRef}>
             {app.focusTimer.active ? (

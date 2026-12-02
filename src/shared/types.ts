@@ -181,6 +181,19 @@ export interface HealthReminder {
   lastFiredAt?: string
 }
 
+export interface CustomAppearance {
+  accentColor?: string
+  bgColor?: string
+  sidebarColor?: string
+  bgImage?: string
+  bgOverlay?: number
+  bgBlur?: number
+  cardOpacity?: number
+  logoImage?: string
+  brandName?: string
+  brandSubtitle?: string
+}
+
 export interface AppSettings {
   startWithSystem: boolean
   sound: boolean
@@ -192,6 +205,7 @@ export interface AppSettings {
   department?: string
   owner?: string
   healthCatalogVersion?: number
+  customAppearance?: CustomAppearance
 }
 
 export interface FocusStats {

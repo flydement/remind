@@ -1,15 +1,62 @@
 import { useRef, useState } from 'react'
-import { BellRing, Check, Database, Download, Keyboard, Palette, SlidersHorizontal, Upload } from 'lucide-react'
+import {
+  BellRing,
+  Check,
+  Database,
+  Download,
+  Image as ImageIcon,
+  Keyboard,
+  Link2,
+  Palette,
+  RotateCcw,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Upload
+} from 'lucide-react'
 import { THEME_OPTIONS } from '@shared/types'
+import {
+  ACCENT_PRESETS,
+  BUILTIN_WALLPAPERS,
+  hasCustomAppearance,
+  isSafeImageSrc
+} from '@shared/appearance'
 import { toLocalDate } from '@shared/time'
+import logoSvg from '../assets/logo.svg'
 import pinkCatAvatar from '../assets/pink-cat-avatar.svg'
 import PageHead from '../components/PageHead'
 import type { useAppState } from '../state'
+import { processUploadedLogo, processUploadedWallpaper } from '../utils/imageUpload'
+
+const DEFAULT_SIDEBAR_COLOR: Record<string, string> = {
+  slate: '#eef2f7',
+  eyecare: '#dae8dc',
+  minimal: '#eceef0',
+  cute: '#ffecf3',
+  pinkcat: '#ffe5f0',
+  cartoon: '#fef3c7',
+  paper: '#efe6d8',
+  dark: '#0f1729'
+}
 
 export default function SettingsPage({ app }: { app: ReturnType<typeof useAppState> }) {
   const s = app.state.settings
+  const custom = app.customAppearance
+  const activeThemeObj = THEME_OPTIONS.find((t) => t.id === app.theme) ?? THEME_OPTIONS[0]
+  const defaultSidebarHex = DEFAULT_SIDEBAR_COLOR[app.theme] ?? '#eef2f7'
+  const isCustomized = hasCustomAppearance(custom)
+  const previewLogo = custom?.logoImage || (app.theme === 'pinkcat' ? pinkCatAvatar : logoSvg)
+  const previewBrandName = custom?.brandName || '小猫工作助手'
+  const previewBrandSub =
+    custom?.brandSubtitle || (app.theme === 'pinkcat' ? '粉萌喵喵 · 治愈陪伴中' : '日程追踪与效率中枢')
+
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [appearMsg, setAppearMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [bgUrlInput, setBgUrlInput] = useState('')
+  const [logoUrlInput, setLogoUrlInput] = useState('')
   const fileRef = useRef<HTMLInputElement | null>(null)
+  const bgFileRef = useRef<HTMLInputElement | null>(null)
+  const logoFileRef = useRef<HTMLInputElement | null>(null)
 
   const handleExport = (): void => {
     const json = app.exportState()
@@ -33,16 +80,70 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
     if (fileRef.current) fileRef.current.value = ''
   }
 
+  const handleBgUpload = async (file: File | undefined): Promise<void> => {
+    if (!file) return
+    try {
+      const dataUrl = await processUploadedWallpaper(file)
+      app.updateAppearance({ bgImage: dataUrl })
+      setAppearMsg({ ok: true, text: '自定义背景图已应用并自动压缩保存。' })
+    } catch (err) {
+      setAppearMsg({ ok: false, text: err instanceof Error ? err.message : '背景图上传失败' })
+    } finally {
+      if (bgFileRef.current) bgFileRef.current.value = ''
+    }
+  }
+
+  const handleLogoUpload = async (file: File | undefined): Promise<void> => {
+    if (!file) return
+    try {
+      const dataUrl = await processUploadedLogo(file)
+      app.updateAppearance({ logoImage: dataUrl })
+      setAppearMsg({ ok: true, text: '自定义 Logo 已生效，并同步更新浏览器标签图标。' })
+    } catch (err) {
+      setAppearMsg({ ok: false, text: err instanceof Error ? err.message : 'Logo 上传失败' })
+    } finally {
+      if (logoFileRef.current) logoFileRef.current.value = ''
+    }
+  }
+
+  const applyBgUrl = (): void => {
+    const url = bgUrlInput.trim()
+    if (!url) return
+    if (!isSafeImageSrc(url)) {
+      setAppearMsg({ ok: false, text: '请输入有效的 http(s):// 图片链接或 data:image/ 地址。' })
+      return
+    }
+    app.updateAppearance({ bgImage: url })
+    setBgUrlInput('')
+    setAppearMsg({ ok: true, text: '已应用外部背景图链接。' })
+  }
+
+  const applyLogoUrl = (): void => {
+    const url = logoUrlInput.trim()
+    if (!url) return
+    if (!isSafeImageSrc(url)) {
+      setAppearMsg({ ok: false, text: '请输入有效的 http(s):// Logo 图片链接。' })
+      return
+    }
+    app.updateAppearance({ logoImage: url })
+    setLogoUrlInput('')
+    setAppearMsg({ ok: true, text: '已应用自定义 Logo 链接。' })
+  }
+
+  const currentOverlay = Math.round((custom?.bgOverlay ?? (app.theme === 'dark' ? 0.68 : 0.66)) * 100)
+  const currentBlur = custom?.bgBlur ?? 0
+  const currentCardOpacity = Math.round((custom?.cardOpacity ?? 0.9) * 100)
+
   return (
     <>
       <PageHead
         title="系统设置"
-        sub="自定义视觉主题、工作时段、默认台账署名与本地数据备份。"
+        sub="自定义视觉主题、色彩、背景图与 Logo，配置工作时段、默认台账署名与本地数据备份。"
       />
 
       <div className="card" style={{ marginBottom: 18 }}>
         <h3>
-          <Palette size={15} color="var(--primary)" /> 界面外观主题（共 {THEME_OPTIONS.length} 套风格）
+          <Palette size={16} color="var(--primary)" /> 界面外观主题（共 {THEME_OPTIONS.length} 套风格）
         </h3>
         <div className="theme-cards">
           {THEME_OPTIONS.map((t) => {
@@ -120,6 +221,336 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
             )
           })}
         </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 18 }}>
+        <div className="section-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <h3>
+              <Sparkles size={16} color="var(--primary)" /> 个性化定制（色彩 · 背景图 · Logo）
+            </h3>
+            {isCustomized ? <span className="tag primary">已启用自定义</span> : null}
+          </div>
+          {isCustomized ? (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                app.resetAppearance()
+                setAppearMsg(null)
+              }}
+            >
+              <RotateCcw size={13} />
+              恢复主题默认
+            </button>
+          ) : null}
+        </div>
+
+        <div className="custom-color-grid">
+          <div className="custom-box">
+            <div className="custom-box-head">
+              <b>主强调色</b>
+              {custom?.accentColor ? (
+                <button
+                  type="button"
+                  className="text-action-btn"
+                  onClick={() => app.updateAppearance({ accentColor: undefined })}
+                >
+                  重置
+                </button>
+              ) : (
+                <span className="muted">跟随主题</span>
+              )}
+            </div>
+            <div className="color-picker-line">
+              <label className="color-swatch-input" title="自由选择主强调色">
+                <input
+                  type="color"
+                  value={custom?.accentColor ?? activeThemeObj.colors[2]}
+                  onChange={(e) => app.updateAppearance({ accentColor: e.target.value })}
+                />
+                <span style={{ background: custom?.accentColor ?? activeThemeObj.colors[2] }} />
+              </label>
+              <div className="accent-dots">
+                {ACCENT_PRESETS.map((p) => (
+                  <button
+                    key={p.color}
+                    type="button"
+                    className={`accent-dot ${custom?.accentColor === p.color ? 'active' : ''}`}
+                    style={{ background: p.color }}
+                    title={p.name}
+                    onClick={() => app.updateAppearance({ accentColor: p.color })}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="custom-box">
+            <div className="custom-box-head">
+              <b>页面背景色</b>
+              {custom?.bgColor ? (
+                <button
+                  type="button"
+                  className="text-action-btn"
+                  onClick={() => app.updateAppearance({ bgColor: undefined })}
+                >
+                  重置
+                </button>
+              ) : (
+                <span className="muted">跟随主题</span>
+              )}
+            </div>
+            <div className="color-picker-line">
+              <label className="color-swatch-input" title="选择页面主区域背景底色">
+                <input
+                  type="color"
+                  value={custom?.bgColor ?? activeThemeObj.colors[0]}
+                  onChange={(e) => app.updateAppearance({ bgColor: e.target.value })}
+                />
+                <span style={{ background: custom?.bgColor ?? activeThemeObj.colors[0] }} />
+              </label>
+              <span className="color-hex-code">{(custom?.bgColor ?? activeThemeObj.colors[0]).toUpperCase()}</span>
+            </div>
+          </div>
+
+          <div className="custom-box">
+            <div className="custom-box-head">
+              <b>侧栏背景色</b>
+              {custom?.sidebarColor ? (
+                <button
+                  type="button"
+                  className="text-action-btn"
+                  onClick={() => app.updateAppearance({ sidebarColor: undefined })}
+                >
+                  重置
+                </button>
+              ) : (
+                <span className="muted">跟随主题</span>
+              )}
+            </div>
+            <div className="color-picker-line">
+              <label className="color-swatch-input" title="选择左侧菜单栏背景色">
+                <input
+                  type="color"
+                  value={custom?.sidebarColor ?? defaultSidebarHex}
+                  onChange={(e) => app.updateAppearance({ sidebarColor: e.target.value })}
+                />
+                <span style={{ background: custom?.sidebarColor ?? defaultSidebarHex }} />
+              </label>
+              <span className="color-hex-code">{(custom?.sidebarColor ?? defaultSidebarHex).toUpperCase()}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid-2-equal" style={{ marginTop: 14 }}>
+          <div className="custom-box">
+            <div className="custom-box-head">
+              <b>
+                <ImageIcon size={14} color="var(--primary)" /> 自定义背景图
+              </b>
+              {custom?.bgImage ? (
+                <button
+                  type="button"
+                  className="text-action-btn danger"
+                  onClick={() =>
+                    app.updateAppearance({
+                      bgImage: undefined,
+                      bgOverlay: undefined,
+                      bgBlur: undefined,
+                      cardOpacity: undefined
+                    })
+                  }
+                >
+                  <Trash2 size={12} /> 移除背景
+                </button>
+              ) : (
+                <span className="muted">支持本地上传 / 链接 / 氛围壁纸</span>
+              )}
+            </div>
+
+            <div className="wallpaper-presets">
+              {BUILTIN_WALLPAPERS.map((wp) => {
+                const selected = custom?.bgImage === wp.url
+                return (
+                  <button
+                    key={wp.id}
+                    type="button"
+                    className={`wallpaper-chip ${selected ? 'active' : ''}`}
+                    onClick={() => {
+                      app.updateAppearance({ bgImage: wp.url })
+                      setAppearMsg({ ok: true, text: `已套用氛围壁纸「${wp.name}」。` })
+                    }}
+                  >
+                    <i style={{ background: wp.preview }} />
+                    <span>{wp.name}</span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="custom-upload-row">
+              <button type="button" className="btn ghost small" onClick={() => bgFileRef.current?.click()}>
+                <Upload size={13} />
+                上传本地背景图
+              </button>
+              <input
+                ref={bgFileRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleBgUpload(e.target.files?.[0])}
+              />
+              <div className="url-apply-wrap">
+                <Link2 size={13} className="url-apply-icon" />
+                <input
+                  value={bgUrlInput}
+                  onChange={(e) => setBgUrlInput(e.target.value)}
+                  placeholder="粘贴图片链接 https://..."
+                  onKeyDown={(e) => e.key === 'Enter' && applyBgUrl()}
+                />
+                <button type="button" className="mini-btn" onClick={applyBgUrl}>
+                  应用
+                </button>
+              </div>
+            </div>
+
+            {custom?.bgImage ? (
+              <div className="bg-adjust-panel">
+                <div className="bg-thumb-preview">
+                  <img src={custom.bgImage} alt="当前背景图预览" />
+                </div>
+                <div className="bg-sliders">
+                  <label className="slider-row">
+                    <span>遮罩浓度</span>
+                    <input
+                      type="range"
+                      min={20}
+                      max={92}
+                      value={currentOverlay}
+                      onChange={(e) => app.updateAppearance({ bgOverlay: Number(e.target.value) / 100 })}
+                    />
+                    <em>{currentOverlay}%</em>
+                  </label>
+                  <label className="slider-row">
+                    <span>背景虚化</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={16}
+                      value={currentBlur}
+                      onChange={(e) => app.updateAppearance({ bgBlur: Number(e.target.value) })}
+                    />
+                    <em>{currentBlur}px</em>
+                  </label>
+                  <label className="slider-row">
+                    <span>卡片通透</span>
+                    <input
+                      type="range"
+                      min={68}
+                      max={100}
+                      value={currentCardOpacity}
+                      onChange={(e) => app.updateAppearance({ cardOpacity: Number(e.target.value) / 100 })}
+                    />
+                    <em>{currentCardOpacity}%</em>
+                  </label>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="custom-box">
+            <div className="custom-box-head">
+              <b>自定义 Logo 与品牌名称</b>
+              {custom?.logoImage || custom?.brandName || custom?.brandSubtitle ? (
+                <button
+                  type="button"
+                  className="text-action-btn"
+                  onClick={() =>
+                    app.updateAppearance({
+                      logoImage: undefined,
+                      brandName: undefined,
+                      brandSubtitle: undefined
+                    })
+                  }
+                >
+                  恢复默认
+                </button>
+              ) : (
+                <span className="muted">同步侧栏与浏览器标签图标</span>
+              )}
+            </div>
+
+            <div className="logo-preview-card">
+              <img className="brand-mark" src={previewLogo} alt={previewBrandName} />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 700, fontSize: 15.5, color: 'var(--ink)' }}>{previewBrandName}</div>
+                <div className="muted" style={{ marginTop: 2 }}>
+                  {previewBrandSub}
+                </div>
+              </div>
+              {custom?.logoImage ? (
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="恢复默认 Logo"
+                  onClick={() => app.updateAppearance({ logoImage: undefined })}
+                >
+                  <Trash2 size={14} />
+                </button>
+              ) : null}
+            </div>
+
+            <div className="custom-upload-row">
+              <button type="button" className="btn ghost small" onClick={() => logoFileRef.current?.click()}>
+                <Upload size={13} />
+                上传自定义 Logo
+              </button>
+              <input
+                ref={logoFileRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(e) => void handleLogoUpload(e.target.files?.[0])}
+              />
+              <div className="url-apply-wrap">
+                <Link2 size={13} className="url-apply-icon" />
+                <input
+                  value={logoUrlInput}
+                  onChange={(e) => setLogoUrlInput(e.target.value)}
+                  placeholder="粘贴 Logo 链接 https://..."
+                  onKeyDown={(e) => e.key === 'Enter' && applyLogoUrl()}
+                />
+                <button type="button" className="mini-btn" onClick={applyLogoUrl}>
+                  应用
+                </button>
+              </div>
+            </div>
+
+            <div className="form-grid" style={{ marginTop: 10 }}>
+              <div className="field">
+                <label>工作台名称</label>
+                <input
+                  value={custom?.brandName ?? ''}
+                  maxLength={24}
+                  placeholder="默认：小猫工作助手"
+                  onChange={(e) => app.updateAppearance({ brandName: e.target.value })}
+                />
+              </div>
+              <div className="field">
+                <label>副标题标语</label>
+                <input
+                  value={custom?.brandSubtitle ?? ''}
+                  maxLength={36}
+                  placeholder="默认：日程追踪与效率中枢"
+                  onChange={(e) => app.updateAppearance({ brandSubtitle: e.target.value })}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {appearMsg ? <div className={`status-msg ${appearMsg.ok ? 'ok' : 'err'}`}>{appearMsg.text}</div> : null}
       </div>
 
       <div className="card" style={{ marginBottom: 18 }}>

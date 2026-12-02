@@ -1,0 +1,300 @@
+import type { CustomAppearance, ThemeMode } from './types'
+
+export const ACCENT_PRESETS = [
+  { name: '商务蓝', color: '#2563eb' },
+  { name: '极光紫', color: '#7c3aed' },
+  { name: '草莓粉', color: '#ec4899' },
+  { name: '绯樱红', color: '#e11d48' },
+  { name: '落日橙', color: '#ea580c' },
+  { name: '青竹绿', color: '#059669' },
+  { name: '海盐青', color: '#0d9488' },
+  { name: '石墨灰', color: '#334155' }
+] as const
+
+function svgToDataUri(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/\s+/g, ' ').trim())}`
+}
+
+export const BUILTIN_WALLPAPERS = [
+  {
+    id: 'aurora-mist',
+    name: '晨雾微光',
+    preview: 'linear-gradient(135deg, #dbeafe 0%, #ede9fe 52%, #fce7f3 100%)',
+    url: svgToDataUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#dbeafe"/>
+            <stop offset="50%" stop-color="#ede9fe"/>
+            <stop offset="100%" stop-color="#fce7f3"/>
+          </linearGradient>
+          <radialGradient id="b1" cx="20%" cy="22%" r="48%">
+            <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.45"/>
+            <stop offset="100%" stop-color="#60a5fa" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="b2" cx="82%" cy="76%" r="52%">
+            <stop offset="0%" stop-color="#f472b6" stop-opacity="0.38"/>
+            <stop offset="100%" stop-color="#f472b6" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1200" height="800" fill="url(#g)"/>
+        <rect width="1200" height="800" fill="url(#b1)"/>
+        <rect width="1200" height="800" fill="url(#b2)"/>
+      </svg>
+    `)
+  },
+  {
+    id: 'sakura-cloud',
+    name: '樱落云霞',
+    preview: 'linear-gradient(135deg, #ffe4f1 0%, #fff1f5 50%, #ffedd5 100%)',
+    url: svgToDataUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ffd6e8"/>
+            <stop offset="52%" stop-color="#fff0f6"/>
+            <stop offset="100%" stop-color="#ffedd5"/>
+          </linearGradient>
+          <radialGradient id="c1" cx="76%" cy="24%" r="45%">
+            <stop offset="0%" stop-color="#fb7185" stop-opacity="0.36"/>
+            <stop offset="100%" stop-color="#fb7185" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="c2" cx="22%" cy="82%" r="50%">
+            <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1200" height="800" fill="url(#g)"/>
+        <rect width="1200" height="800" fill="url(#c1)"/>
+        <rect width="1200" height="800" fill="url(#c2)"/>
+      </svg>
+    `)
+  },
+  {
+    id: 'bamboo-breeze',
+    name: '青竹漫雾',
+    preview: 'linear-gradient(135deg, #dcfce7 0%, #e0f2fe 55%, #ecfdf5 100%)',
+    url: svgToDataUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#dcfce7"/>
+            <stop offset="55%" stop-color="#e0f2fe"/>
+            <stop offset="100%" stop-color="#ecfdf5"/>
+          </linearGradient>
+          <radialGradient id="m1" cx="25%" cy="28%" r="46%">
+            <stop offset="0%" stop-color="#34d399" stop-opacity="0.34"/>
+            <stop offset="100%" stop-color="#34d399" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="m2" cx="80%" cy="72%" r="48%">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.30"/>
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1200" height="800" fill="url(#g)"/>
+        <rect width="1200" height="800" fill="url(#m1)"/>
+        <rect width="1200" height="800" fill="url(#m2)"/>
+      </svg>
+    `)
+  },
+  {
+    id: 'deep-starlight',
+    name: '深海星夜',
+    preview: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 55%, #0c4a6e 100%)',
+    url: svgToDataUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#0f172a"/>
+            <stop offset="55%" stop-color="#1e1b4b"/>
+            <stop offset="100%" stop-color="#0c4a6e"/>
+          </linearGradient>
+          <radialGradient id="s1" cx="72%" cy="26%" r="42%">
+            <stop offset="0%" stop-color="#6366f1" stop-opacity="0.45"/>
+            <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="s2" cx="24%" cy="76%" r="46%">
+            <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.38"/>
+            <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1200" height="800" fill="url(#g)"/>
+        <rect width="1200" height="800" fill="url(#s1)"/>
+        <rect width="1200" height="800" fill="url(#s2)"/>
+        <g fill="#e0f2fe" opacity="0.55">
+          <circle cx="180" cy="140" r="2.2"/><circle cx="340" cy="90" r="1.5"/>
+          <circle cx="520" cy="180" r="2"/><circle cx="760" cy="120" r="2.4"/>
+          <circle cx="960" cy="210" r="1.8"/><circle cx="1060" cy="95" r="2.2"/>
+          <circle cx="260" cy="390" r="1.6"/><circle cx="880" cy="460" r="2"/>
+          <circle cx="640" cy="620" r="1.8"/><circle cx="1020" cy="640" r="2.1"/>
+        </g>
+      </svg>
+    `)
+  }
+] as const
+
+export function normalizeHexColor(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const s = raw.trim().toLowerCase()
+  if (/^#[0-9a-f]{6}$/.test(s)) return s
+  if (/^#[0-9a-f]{3}$/.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`
+  }
+  return undefined
+}
+
+export function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+  const norm = normalizeHexColor(hex)
+  if (!norm) return null
+  return {
+    r: parseInt(norm.slice(1, 3), 16),
+    g: parseInt(norm.slice(3, 5), 16),
+    b: parseInt(norm.slice(5, 7), 16)
+  }
+}
+
+export function darkenHex(hex: string, ratio = 0.16): string {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return hex
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)))
+  const f = 1 - ratio
+  const r = clamp(rgb.r * f)
+  const g = clamp(rgb.g * f)
+  const b = clamp(rgb.b * f)
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
+}
+
+export function rgbaFromHex(hex: string, alpha: number): string {
+  const rgb = hexToRgb(hex)
+  if (!rgb) return `rgba(37, 99, 235, ${alpha})`
+  return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`
+}
+
+export function isSafeImageSrc(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false
+  const s = raw.trim()
+  if (!s || s.length > 2_000_000) return false
+  return s.startsWith('data:image/') || s.startsWith('https://') || s.startsWith('http://')
+}
+
+function clampNum(raw: unknown, min: number, max: number): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined
+  return Math.max(min, Math.min(max, raw))
+}
+
+export function sanitizeCustomAppearance(raw: unknown): CustomAppearance | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const src = raw as Record<string, unknown>
+  const out: CustomAppearance = {}
+
+  const accentColor = normalizeHexColor(src.accentColor)
+  if (accentColor) out.accentColor = accentColor
+
+  const bgColor = normalizeHexColor(src.bgColor)
+  if (bgColor) out.bgColor = bgColor
+
+  const sidebarColor = normalizeHexColor(src.sidebarColor)
+  if (sidebarColor) out.sidebarColor = sidebarColor
+
+  if (isSafeImageSrc(src.bgImage)) out.bgImage = src.bgImage.trim()
+  const bgOverlay = clampNum(src.bgOverlay, 0.15, 0.95)
+  if (bgOverlay !== undefined) out.bgOverlay = Math.round(bgOverlay * 100) / 100
+
+  const bgBlur = clampNum(src.bgBlur, 0, 20)
+  if (bgBlur !== undefined) out.bgBlur = Math.round(bgBlur)
+
+  const cardOpacity = clampNum(src.cardOpacity, 0.65, 1)
+  if (cardOpacity !== undefined) out.cardOpacity = Math.round(cardOpacity * 100) / 100
+
+  if (isSafeImageSrc(src.logoImage)) out.logoImage = src.logoImage.trim()
+
+  if (typeof src.brandName === 'string' && src.brandName.trim()) {
+    out.brandName = src.brandName.trim().slice(0, 24)
+  }
+  if (typeof src.brandSubtitle === 'string' && src.brandSubtitle.trim()) {
+    out.brandSubtitle = src.brandSubtitle.trim().slice(0, 36)
+  }
+
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+export function hasCustomAppearance(custom?: CustomAppearance): boolean {
+  if (!custom) return false
+  return Boolean(
+    custom.accentColor ||
+      custom.bgColor ||
+      custom.sidebarColor ||
+      custom.bgImage ||
+      custom.logoImage ||
+      custom.brandName ||
+      custom.brandSubtitle
+  )
+}
+
+export const CUSTOM_APPEARANCE_CSS_KEYS = [
+  '--primary',
+  '--primary-deep',
+  '--primary-soft',
+  '--terra',
+  '--terra-deep',
+  '--terra-soft',
+  '--btn-shadow',
+  '--bg',
+  '--sidebar-bg',
+  '--card',
+  '--card-subtle',
+  '--custom-bg-scrim',
+  '--custom-bg-blur'
+] as const
+
+export function buildAppearanceCssVars(
+  custom: CustomAppearance | undefined,
+  theme: ThemeMode
+): Record<string, string> {
+  const vars: Record<string, string> = {}
+  if (!custom) return vars
+  const isDark = theme === 'dark'
+
+  const accent = normalizeHexColor(custom.accentColor)
+  if (accent) {
+    const deep = darkenHex(accent, 0.16)
+    const soft = rgbaFromHex(accent, isDark ? 0.2 : 0.12)
+    vars['--primary'] = accent
+    vars['--primary-deep'] = deep
+    vars['--primary-soft'] = soft
+    vars['--terra'] = accent
+    vars['--terra-deep'] = deep
+    vars['--terra-soft'] = soft
+    vars['--btn-shadow'] = `0 2px 8px ${rgbaFromHex(accent, 0.26)}`
+  }
+
+  const bg = normalizeHexColor(custom.bgColor)
+  if (bg) {
+    vars['--bg'] = bg
+  }
+
+  const sidebar = normalizeHexColor(custom.sidebarColor)
+  if (sidebar) {
+    vars['--sidebar-bg'] = `linear-gradient(180deg, ${sidebar} 0%, ${darkenHex(sidebar, 0.05)} 100%)`
+  }
+
+  if (custom.bgImage && isSafeImageSrc(custom.bgImage)) {
+    const overlay = custom.bgOverlay ?? (isDark ? 0.68 : 0.66)
+    const blur = custom.bgBlur ?? 0
+    const cardOp = custom.cardOpacity ?? 0.9
+    const scrimBase = bg ?? (isDark ? '#0b1120' : '#ffffff')
+    vars['--custom-bg-scrim'] = rgbaFromHex(scrimBase, overlay)
+    vars['--custom-bg-blur'] = `${blur}px`
+
+    const cardBase = isDark ? '#131c2e' : theme === 'eyecare' ? '#f2f7f1' : '#ffffff'
+    const subtleBase = isDark ? '#182338' : theme === 'eyecare' ? '#e9f1ea' : '#f8fafc'
+    vars['--card'] = rgbaFromHex(cardBase, cardOp)
+    vars['--card-subtle'] = rgbaFromHex(subtleBase, Math.max(0.55, cardOp - 0.08))
+    if (!sidebar) {
+      const sbBase = isDark ? '#0f1729' : '#f4f6f9'
+      vars['--sidebar-bg'] = rgbaFromHex(sbBase, Math.min(0.94, cardOp + 0.02))
+    }
+  }
+
+  return vars
+}

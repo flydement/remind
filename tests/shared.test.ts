@@ -22,6 +22,13 @@ import {
   seedHealth,
   seedQuotes
 } from '../src/shared/defaults'
+import {
+  buildAppearanceCssVars,
+  BUILTIN_WALLPAPERS,
+  darkenHex,
+  normalizeHexColor,
+  sanitizeCustomAppearance
+} from '../src/shared/appearance'
 
 function makeState(partial: Partial<AppState> = {}): AppState {
   return {
@@ -508,4 +515,36 @@ test('defaults: built-in health rhythms have 12 unique presets and merge cleanly
   assert.equal(merged[0].id, 'hl_custom')
   assert.equal(merged[1].enabled, false)
   assert.equal(merged[1].intervalMinutes, 90)
+})
+
+test('appearance: normalizes hex colors, sanitizes payloads, and builds wallpaper/accent CSS variables', () => {
+  assert.equal(normalizeHexColor('#AbC'), '#aabbcc')
+  assert.equal(normalizeHexColor('javascript:alert(1)'), undefined)
+  assert.match(darkenHex('#2563eb'), /^#[0-9a-f]{6}$/)
+  assert.notEqual(darkenHex('#2563eb'), '#2563eb')
+
+  const cleaned = sanitizeCustomAppearance({
+    accentColor: '#7C3AED',
+    bgColor: '#f8f5ff',
+    bgImage: BUILTIN_WALLPAPERS[0].url,
+    bgOverlay: 1.5,
+    bgBlur: -3,
+    cardOpacity: 0.88,
+    logoImage: 'javascript:bad()',
+    brandName: '  我的专属工作台  '
+  })
+  assert.ok(cleaned)
+  assert.equal(cleaned.accentColor, '#7c3aed')
+  assert.equal(cleaned.bgOverlay, 0.95)
+  assert.equal(cleaned.bgBlur, 0)
+  assert.equal(cleaned.cardOpacity, 0.88)
+  assert.equal(cleaned.logoImage, undefined)
+  assert.equal(cleaned.brandName, '我的专属工作台')
+
+  const vars = buildAppearanceCssVars(cleaned, 'slate')
+  assert.equal(vars['--primary'], '#7c3aed')
+  assert.ok(vars['--primary-soft'].startsWith('rgba(124, 58, 237,'))
+  assert.equal(vars['--bg'], '#f8f5ff')
+  assert.ok(vars['--custom-bg-scrim'].includes('rgba(248, 245, 255, 0.95)'))
+  assert.equal(vars['--custom-bg-blur'], '0px')
 })

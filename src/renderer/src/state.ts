@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppState, NotifyEvent, ThemeMode, WorkItem, WorkStatus } from '@shared/types'
+import type { AppState, CustomAppearance, NotifyEvent, ThemeMode, WorkItem, WorkStatus } from '@shared/types'
 import { EMPTY_STATE, normalizePriority, normalizeTheme, THEME_OPTIONS } from '@shared/types'
+import {
+  buildAppearanceCssVars,
+  CUSTOM_APPEARANCE_CSS_KEYS,
+  sanitizeCustomAppearance
+} from '@shared/appearance'
 import {
   HEALTH_CATALOG_VERSION,
   mergeBuiltinHealth,
@@ -100,7 +105,8 @@ function hydrate(raw: Partial<AppState> | null | undefined): AppState {
     settings: {
       ...base.settings,
       ...(safe.settings ?? {}),
-      healthCatalogVersion: Math.max(prevHealthCatalog, HEALTH_CATALOG_VERSION)
+      healthCatalogVersion: Math.max(prevHealthCatalog, HEALTH_CATALOG_VERSION),
+      customAppearance: sanitizeCustomAppearance(safe.settings?.customAppearance)
     },
     reports: Array.isArray(safe.reports) ? safe.reports : [],
     inbox: Array.isArray(safe.inbox) ? safe.inbox : [],
@@ -135,6 +141,7 @@ export function useAppState() {
   const focusTimerRef = useRef(focusTimer)
   focusTimerRef.current = focusTimer
   const focusEndAtRef = useRef<number | null>(null)
+  const defaultFaviconRef = useRef<string | null>(null)
   const [notifyPerm, setNotifyPerm] = useState<NotificationPermission>(
     typeof Notification === 'undefined' ? 'denied' : Notification.permission
   )
@@ -142,12 +149,39 @@ export function useAppState() {
   stateRef.current = state
 
   const theme: ThemeMode = normalizeTheme(state.settings.theme)
+  const customAppearance = state.settings.customAppearance
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
+    const root = document.documentElement
+    root.dataset.theme = theme
+
+    for (const key of CUSTOM_APPEARANCE_CSS_KEYS) {
+      root.style.removeProperty(key)
+    }
+    const vars = buildAppearanceCssVars(customAppearance, theme)
+    for (const [key, val] of Object.entries(vars)) {
+      root.style.setProperty(key, val)
+    }
+
+    if (customAppearance?.bgImage) {
+      root.dataset.hasBg = '1'
+    } else {
+      delete root.dataset.hasBg
+    }
+
     const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', THEME_META_COLOR[theme])
-  }, [theme])
+    if (meta) {
+      meta.setAttribute('content', customAppearance?.accentColor ?? THEME_META_COLOR[theme])
+    }
+
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (favicon) {
+      if (defaultFaviconRef.current === null) {
+        defaultFaviconRef.current = favicon.getAttribute('href') ?? ''
+      }
+      favicon.href = customAppearance?.logoImage || defaultFaviconRef.current
+    }
+  }, [theme, customAppearance])
 
   useEffect(() => {
     const syncNow = (): void => setNow(new Date())
@@ -186,8 +220,20 @@ export function useAppState() {
   const persist = useCallback(async (next: AppState) => {
     stateRef.current = next
     setState(next)
-    if (window.rian) await window.rian.setState(next)
-    else localStorage.setItem('rian-state', JSON.stringify(next))
+    if (window.rian) {
+      await window.rian.setState(next)
+    } else {
+      try {
+        localStorage.setItem('rian-state', JSON.stringify(next))
+      } catch {
+        setFlash({
+          id: createId('fl'),
+          title: '本地存储空间不足',
+          body: '图片体积可能偏大，建议使用较小的图片或改用图片链接。',
+          source: 'info'
+        })
+      }
+    }
   }, [])
 
   const patch = useCallback(
@@ -206,6 +252,44 @@ export function useAppState() {
     },
     [patch]
   )
+
+  const updateAppearance = useCallback(
+    (partial: Partial<CustomAppearance>) => {
+      patch((s) => {
+        const merged: CustomAppearance = { ...(s.settings.customAppearance ?? {}), ...partial }
+        for (const [k, v] of Object.entries(partial)) {
+          if (v === undefined || v === '') {
+            delete merged[k as keyof CustomAppearance]
+          }
+        }
+        const cleaned = sanitizeCustomAppearance(merged)
+        return {
+          ...s,
+          settings: {
+            ...s.settings,
+            customAppearance: cleaned
+          }
+        }
+      })
+    },
+    [patch]
+  )
+
+  const resetAppearance = useCallback(() => {
+    patch((s) => ({
+      ...s,
+      settings: {
+        ...s.settings,
+        customAppearance: undefined
+      }
+    }))
+    setFlash({
+      id: createId('fl'),
+      title: '已恢复主题默认外观',
+      body: '自定义色彩、背景图与 Logo 设置已全部重置。',
+      source: 'info'
+    })
+  }, [patch])
 
   const setDndMinutes = useCallback(
     (minutes: number) => {
@@ -879,6 +963,9 @@ export function useAppState() {
     state,
     theme,
     setTheme,
+    customAppearance,
+    updateAppearance,
+    resetAppearance,
     setDndMinutes,
     ready,
     now,
