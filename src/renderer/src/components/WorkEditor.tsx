@@ -531,6 +531,18 @@ export default function WorkEditor({
                     setDraft({ ...draft, notify: { ...draft.notify, time: e.target.value || '09:00' } })
                   }
                 />
+                <div className="preset-pills">
+                  {(['09:00', '10:00', '14:00', '17:30'] as const).map((tm) => (
+                    <button
+                      key={tm}
+                      type="button"
+                      className={`preset-pill ${draft.notify.time === tm ? 'active' : ''}`}
+                      onClick={() => setDraft({ ...draft, notify: { ...draft.notify, time: tm } })}
+                    >
+                      {tm}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="field" style={{ gridColumn: '1 / -1' }}>
                 <label>提醒频次</label>

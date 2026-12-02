@@ -514,7 +514,9 @@ export default function App() {
               }}
             />
           )}
-          {page === 'reports' && <ReportsPage app={app} onOpenMetric={goWorkFromReport} />}
+          {page === 'reports' && (
+            <ReportsPage app={app} onOpenMetric={goWorkFromReport} onEditWork={(w) => setGlobalEditing(w)} />
+          )}
           {page === 'quotes' && <QuotesPage app={app} />}
           {page === 'health' && <HealthPage app={app} />}
           {page === 'settings' && <SettingsPage app={app} />}
@@ -624,6 +626,8 @@ export default function App() {
         go={setPage}
         onEditWork={(w) => setGlobalEditing(w)}
         onOpenExcel={() => setGlobalExcelOpen(true)}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
       />
 
       <ExportExcelModal open={globalExcelOpen} app={app} onClose={() => setGlobalExcelOpen(false)} />

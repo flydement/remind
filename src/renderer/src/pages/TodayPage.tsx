@@ -226,7 +226,15 @@ export default function TodayPage({
       <div className="grid-4" style={{ marginBottom: 16 }}>
         <div
           className="card stat stat-primary clickable"
+          role="button"
+          tabIndex={0}
           onClick={() => goWorkWithFilter('open')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              goWorkWithFilter('open')
+            }
+          }}
           title="点击查看全部未完成事项"
         >
           <div className="stat-top">
@@ -244,7 +252,15 @@ export default function TodayPage({
         </div>
         <div
           className="card stat stat-honey clickable"
+          role="button"
+          tabIndex={0}
           onClick={() => goWorkWithFilter('today')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              goWorkWithFilter('today')
+            }
+          }}
           title="点击筛选今日到期事项"
         >
           <div className="stat-top">
@@ -260,7 +276,15 @@ export default function TodayPage({
         </div>
         <div
           className={`card stat ${app.stats.overdue > 0 ? 'stat-danger' : 'stat-neutral'} clickable`}
+          role="button"
+          tabIndex={0}
           onClick={() => goWorkWithFilter('overdue')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              goWorkWithFilter('overdue')
+            }
+          }}
           title="点击筛选已逾期事项"
         >
           <div className="stat-top">
@@ -276,9 +300,18 @@ export default function TodayPage({
         </div>
         <div
           className="card stat stat-forest clickable"
+          role="button"
+          tabIndex={0}
           onClick={() => {
             if (app.focusTimer.active) app.pauseResumeFocus()
             else app.startFocus()
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              if (app.focusTimer.active) app.pauseResumeFocus()
+              else app.startFocus()
+            }
           }}
           title={
             app.focusTimer.active

@@ -238,3 +238,42 @@ export function upsertReport(
   )
   return { ...state, reports: [next, ...rest].slice(0, 36) }
 }
+
+const NON_TASK_BULLET_PREFIXES = [
+  '- 事项统计：',
+  '- 交付进度：',
+  '- 进度评估：',
+  '- 健康提醒',
+  '- 最近一条语言库',
+  '- 语言库'
+]
+
+export function findWorkItemInReportLine(line: string, items: WorkItem[]): WorkItem | null {
+  const trimmed = line.trim()
+  if (!trimmed.startsWith('- ')) return null
+  if (NON_TASK_BULLET_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return null
+
+  const body = trimmed.slice(2).replace(/^【重点】/, '')
+  const candidates = [...items]
+    .filter((w) => w.title.trim().length > 0)
+    .sort((a, b) => b.title.trim().length - a.title.trim().length)
+
+  for (const item of candidates) {
+    const t = item.title.trim()
+    if (body.startsWith(t)) {
+      const nextChar = body[t.length]
+      if (!nextChar || nextChar === ' ' || nextChar === '（' || nextChar === '[' || nextChar === '，') {
+        return item
+      }
+    }
+  }
+
+  for (const item of candidates) {
+    const t = item.title.trim()
+    if (trimmed.includes(`「${t}」`) || trimmed.startsWith(`- 先处理 ${t}，`)) {
+      return item
+    }
+  }
+
+  return null
+}

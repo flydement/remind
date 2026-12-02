@@ -3557,6 +3557,101 @@ a:focus-visible,
   flex-wrap: wrap;
 }
 
+.report-line-text {
+  line-height: 1.85;
+}
+.report-line-blank {
+  height: 0.7em;
+}
+.report-line-link {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.75;
+  width: calc(100% + 16px);
+  margin: 1px -8px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
+}
+.report-line-link:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.report-line-copy {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.report-line-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  opacity: 0.68;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity 0.14s var(--ease), transform 0.14s var(--ease);
+}
+.report-line-link:hover .report-line-cta {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.emoji-picker-row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.emoji-pick-btn {
+  appearance: none;
+  border: 1px solid var(--line-strong);
+  background: var(--card-subtle);
+  width: 31px;
+  height: 31px;
+  border-radius: 9px;
+  font-size: 16px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: all 0.14s var(--ease);
+}
+.emoji-pick-btn:hover {
+  border-color: var(--primary);
+  background: var(--card);
+  transform: translateY(-1px);
+}
+.emoji-pick-btn.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+.cmd-palette {
+  border-radius: 18px;
+}
+.cmd-item {
+  border-radius: 11px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.cmd-input-row input {
+  font-size: 15px;
+}
+
 [data-theme="pinkcat"] .seg-tabs,
 [data-theme="pinkcat"] .period-stepper,
 [data-theme="pinkcat"] .banner-soft,
@@ -3565,7 +3660,8 @@ a:focus-visible,
 [data-theme="pinkcat"] .theme-popover,
 [data-theme="pinkcat"] .report-progress-row,
 [data-theme="pinkcat"] .settings-metric-pill,
-[data-theme="pinkcat"] .report-drill-banner {
+[data-theme="pinkcat"] .report-drill-banner,
+[data-theme="pinkcat"] .emoji-pick-btn {
   border-color: #f3a6c7;
 }
 [data-theme="pinkcat"] .seg-tabs,
@@ -3592,9 +3688,18 @@ a:focus-visible,
   .section-head button,
   .btn,
   .icon-btn,
+  .report-line-cta,
   .pinkcat-footer-companion,
   .pinkcat-hero-card {
     display: none !important;
+  }
+  .report-line-link {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    color: inherit !important;
   }
   .main { padding: 0 !important; overflow: visible !important; }
   .page-wrap { max-width: none !important; }

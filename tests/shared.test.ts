@@ -9,7 +9,7 @@ import {
   snoozeWorkItem,
   tickScheduler
 } from '../src/shared/scheduler'
-import { generateReport, matchReportMetric, upsertReport } from '../src/shared/reports'
+import { findWorkItemInReportLine, generateReport, matchReportMetric, upsertReport } from '../src/shared/reports'
 import { buildExcelFilename, collectMonthlyExcelPlan, generateWorkExcelBytes } from '../src/shared/excel'
 import { addMonthsClamped, inWorkHours, nextWorkday, relativeDaysLabel, toLocalDate } from '../src/shared/time'
 import { EMPTY_STATE, normalizeTheme, THEME_OPTIONS, type AppState, type WorkItem } from '../src/shared/types'
@@ -353,6 +353,14 @@ test('reports: supports executive/concise/warm styles, carryover overdue items, 
       .length,
     2
   )
+
+  const reportLines = execReport.body.split('\n')
+  const matchedDoneLine = reportLines.find((l) => l.includes('本周完成项'))!
+  const matchedSuggestionLine = reportLines.find((l) => l.includes('优先闭环逾期事项'))!
+  const summaryStatsLine = reportLines.find((l) => l.startsWith('- 事项统计：'))!
+  assert.equal(findWorkItemInReportLine(matchedDoneLine, state.workItems)?.id, 'wk_done')
+  assert.equal(findWorkItemInReportLine(matchedSuggestionLine, state.workItems)?.id, 'wk_old')
+  assert.equal(findWorkItemInReportLine(summaryStatsLine, state.workItems), null)
 
   const conciseReport = generateReport(state, 'weekly', now, 'concise')
   assert.match(conciseReport.body, /完成率 50%/)

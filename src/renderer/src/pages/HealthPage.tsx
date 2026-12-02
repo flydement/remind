@@ -170,8 +170,21 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
           <h3>新增自定义健康提醒</h3>
           <div className="form-grid">
             <div className="field">
-              <label>图标符号</label>
+              <label>图标符号（可直接点选）</label>
               <input value={emoji} onChange={(e) => setEmoji(e.target.value)} placeholder="例如 🍵 / 🧘" />
+              <div className="emoji-picker-row">
+                {['🍵', '💧', '🧘', '👀', '🤸', '🚶', '🍎', '🎧', '☀️', '🌬️', '🪴', '🐱'].map((ic) => (
+                  <button
+                    key={ic}
+                    type="button"
+                    className={`emoji-pick-btn ${emoji === ic ? 'active' : ''}`}
+                    onClick={() => setEmoji(ic)}
+                    title={`选择 ${ic}`}
+                  >
+                    {ic}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="field">
               <label>提醒标题</label>

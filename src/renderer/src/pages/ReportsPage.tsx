@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   Edit3,
+  ExternalLink,
   FilePlus2,
   FileSpreadsheet,
   Percent,
@@ -17,9 +18,10 @@ import {
   Save,
   Trash2
 } from 'lucide-react'
-import type { ReportKind, ReportStyle } from '@shared/types'
+import type { ReportKind, ReportStyle, WorkItem } from '@shared/types'
 import { createId } from '@shared/ids'
 import {
+  findWorkItemInReportLine,
   generateReport,
   periodOf,
   upsertReport,
@@ -57,10 +59,12 @@ async function copyText(text: string): Promise<boolean> {
 
 export default function ReportsPage({
   app,
-  onOpenMetric
+  onOpenMetric,
+  onEditWork
 }: {
   app: ReturnType<typeof useAppState>
   onOpenMetric?: (filter: ReportPeriodFilter) => void
+  onEditWork?: (item: WorkItem) => void
 }) {
   const [kind, setKind] = useState<ReportKind>('weekly')
   const [style, setStyle] = useState<ReportStyle>('executive')
@@ -484,7 +488,33 @@ export default function ReportsPage({
                 </div>
               ) : (
                 <div className="report-paper">
-                  <div className="report">{current.body}</div>
+                  <div className="report">
+                    {current.body.split('\n').map((line, idx) => {
+                      const matched = onEditWork ? findWorkItemInReportLine(line, app.state.workItems) : null
+                      if (!matched) {
+                        return (
+                          <div key={idx} className={line === '' ? 'report-line-blank' : 'report-line-text'}>
+                            {line || '\u00A0'}
+                          </div>
+                        )
+                      }
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          className="report-line-link"
+                          title={`点击查看或编辑「${matched.title}」`}
+                          onClick={() => onEditWork?.(matched)}
+                        >
+                          <span className="report-line-copy">{line}</span>
+                          <span className="report-line-cta">
+                            查看 / 编辑
+                            <ExternalLink size={12} />
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
               )}
             </div>

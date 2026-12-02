@@ -571,19 +571,26 @@ export default function WorkPage({
             <WorkList
               items={listItems}
               empty={
-                hasActiveFilter
-                  ? '没有匹配当前筛选条件的工作项。'
-                  : '当前列表为空，按 N 在上方输入一句话即可快速创建。'
+                reportFilter
+                  ? `「${reportFilter.reportTitle}」中暂无「${reportFilter.metricLabel}」对应的事项。`
+                  : hasActiveFilter
+                    ? '没有匹配当前筛选条件的工作项。'
+                    : '当前列表为空，按 N 在上方输入一句话即可快速创建。'
               }
               emptyAction={
-                hasActiveFilter
+                reportFilter && onBackToReports
                   ? {
-                      label: '清除筛选条件',
-                      onClick: clearAllFilters
+                      label: '返回周报月报',
+                      onClick: onBackToReports
                     }
-                  : app.state.workItems.length === 0
-                    ? { label: '导入 3 条体验示例', onClick: app.loadDemoWork }
-                    : undefined
+                  : hasActiveFilter
+                    ? {
+                        label: '清除筛选条件',
+                        onClick: clearAllFilters
+                      }
+                    : app.state.workItems.length === 0
+                      ? { label: '导入 3 条体验示例', onClick: app.loadDemoWork }
+                      : undefined
               }
               {...workListCommonProps}
             />
@@ -639,15 +646,15 @@ export default function WorkPage({
               <div className="kanban-col-head">
                 <span style={col.tone ? { color: col.tone } : undefined}>{col.label}</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {col.id === 'todo' ? (
+                  {col.id !== 'done' ? (
                     <button
                       type="button"
                       className="icon-btn"
-                      style={{ width: 22, height: 22 }}
-                      title="新建待办事项"
-                      onClick={() => setEditing(newWorkItem({ status: 'todo' }))}
+                      style={{ width: 24, height: 24 }}
+                      title={col.id === 'todo' ? '新建待办事项' : '新建进行中事项'}
+                      onClick={() => setEditing(newWorkItem({ status: col.id }))}
                     >
-                      <Plus size={13} />
+                      <Plus size={14} />
                     </button>
                   ) : null}
                   <span className={`tag ${col.badgeTone}`}>{col.items.length}</span>

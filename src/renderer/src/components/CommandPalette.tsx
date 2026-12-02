@@ -11,8 +11,11 @@ import {
   LayoutDashboard,
   Moon,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Sparkles,
@@ -41,7 +44,9 @@ export default function CommandPalette({
   app,
   go,
   onEditWork,
-  onOpenExcel
+  onOpenExcel,
+  sidebarCollapsed,
+  onToggleSidebar
 }: {
   open: boolean
   onClose: () => void
@@ -49,6 +54,8 @@ export default function CommandPalette({
   go: (p: PageId) => void
   onEditWork: (w: WorkItem) => void
   onOpenExcel: () => void
+  sidebarCollapsed?: boolean
+  onToggleSidebar?: () => void
 }) {
   const [query, setQuery] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
@@ -68,8 +75,8 @@ export default function CommandPalette({
       {
         id: 'act-new-work',
         group: '快捷操作',
-        title: '新建工作项',
-        hint: '前往工作项创建',
+        title: '新建工作事项',
+        hint: '前往快速录入框',
         icon: Plus,
         run: () => {
           go('work')
@@ -90,6 +97,38 @@ export default function CommandPalette({
           else app.startFocus(focusMins)
         }
       },
+      ...(app.focusTimer.active
+        ? [
+            {
+              id: 'act-focus-extend',
+              group: '快捷操作',
+              title: '延长当前番茄专注 5 分钟',
+              hint: '+5m 不中断心流',
+              icon: Timer,
+              run: () => app.extendFocus(5)
+            }
+          ]
+        : []),
+      {
+        id: 'act-shuffle-quote',
+        group: '快捷操作',
+        title: '换一条今日寄语 / 喵语',
+        hint: '随机刷新文库卡片',
+        icon: RefreshCw,
+        run: () => app.shuffleQuote()
+      },
+      ...(onToggleSidebar
+        ? [
+            {
+              id: 'act-toggle-sidebar',
+              group: '快捷操作',
+              title: sidebarCollapsed ? '展开左侧菜单栏' : '收起左侧菜单栏（极简图标模式）',
+              hint: '适配小屏 PC 空间',
+              icon: sidebarCollapsed ? PanelLeftOpen : PanelLeftClose,
+              run: () => onToggleSidebar()
+            }
+          ]
+        : []),
       {
         id: 'act-export-excel',
         group: '快捷操作',
@@ -151,7 +190,7 @@ export default function CommandPalette({
       {
         id: 'nav-today',
         group: '页面跳转',
-        title: '前往：今日工作台',
+        title: '前往：今日概览',
         hint: 'Alt+1',
         icon: LayoutDashboard,
         run: () => go('today')
@@ -159,7 +198,7 @@ export default function CommandPalette({
       {
         id: 'nav-work',
         group: '页面跳转',
-        title: '前往：工作项管理（列表 / 看板）',
+        title: '前往：工作事项（列表 / 看板）',
         hint: 'Alt+2',
         icon: ClipboardList,
         run: () => go('work')
@@ -175,7 +214,7 @@ export default function CommandPalette({
       {
         id: 'nav-quotes',
         group: '页面跳转',
-        title: '前往：语言库',
+        title: '前往：语言文库',
         hint: 'Alt+4',
         icon: Play,
         run: () => go('quotes')
@@ -183,7 +222,7 @@ export default function CommandPalette({
       {
         id: 'nav-health',
         group: '页面跳转',
-        title: '前往：健康提醒',
+        title: '前往：健康节律',
         hint: 'Alt+5',
         icon: HeartPulse,
         run: () => go('health')
@@ -253,7 +292,7 @@ export default function CommandPalette({
     }
 
     return matched
-  }, [app, go, onEditWork, onOpenExcel, query])
+  }, [app, go, onEditWork, onOpenExcel, query, sidebarCollapsed, onToggleSidebar])
 
   useEffect(() => {
     setActiveIdx(0)
