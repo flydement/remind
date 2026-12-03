@@ -418,6 +418,20 @@ export default function App() {
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                className="theme-pop-custom-btn"
+                onClick={() => {
+                  setThemeMenuOpen(false)
+                  setPage('settings')
+                  window.setTimeout(() => {
+                    document.getElementById('custom-appearance-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }, 60)
+                }}
+              >
+                <Sparkles size={13} />
+                <span>自定义色彩 / 背景图 / Logo</span>
+              </button>
             </div>
           ) : null}
 
@@ -514,6 +528,22 @@ export default function App() {
                     {app.theme === t.id ? <Check size={12} color="var(--primary)" /> : null}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="theme-pop-custom-btn"
+                  onClick={() => {
+                    setMobileThemeOpen(false)
+                    setPage('settings')
+                    window.setTimeout(() => {
+                      document
+                        .getElementById('custom-appearance-card')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }, 60)
+                  }}
+                >
+                  <Sparkles size={13} />
+                  <span>自定义色彩 / 背景图 / Logo</span>
+                </button>
               </div>
             ) : null}
           </div>

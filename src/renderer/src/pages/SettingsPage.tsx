@@ -223,7 +223,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
         </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 18 }}>
+      <div className="card" id="custom-appearance-card" style={{ marginBottom: 18 }}>
         <div className="section-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <h3>

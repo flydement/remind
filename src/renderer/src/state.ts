@@ -769,6 +769,123 @@ export function useAppState() {
     [persist, patch]
   )
 
+  const batchCompleteWork = useCallback(
+    (ids: string[]) => {
+      const idSet = new Set(ids)
+      const prevItems = stateRef.current.workItems
+      let nextState = stateRef.current
+      let count = 0
+      for (const w of prevItems) {
+        if (idSet.has(w.id) && w.status !== 'done') {
+          nextState = completeWorkItem(nextState, w.id)
+          count++
+        }
+      }
+      if (!count) return
+      void persist(nextState)
+      setFlash({
+        id: createId('fl'),
+        title: `已批量完成 ${count} 项工作`,
+        body: '相关循环事项已自动生成下一周期计划。',
+        source: 'work',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({ ...s, workItems: prevItems }))
+          setFlash(null)
+        }
+      })
+    },
+    [persist, patch]
+  )
+
+  const batchPostponeWork = useCallback(
+    (ids: string[], days = 1) => {
+      const idSet = new Set(ids)
+      const prevItems = stateRef.current.workItems
+      const nowRef = new Date()
+      const at = nowIso()
+      let count = 0
+      const updated = prevItems.map((w) => {
+        if (!idSet.has(w.id) || w.status === 'done') return w
+        count++
+        const baseDay = isPastDue(w.dueAt, nowRef)
+          ? new Date(nowRef.getFullYear(), nowRef.getMonth(), nowRef.getDate(), 18, 0, 0, 0)
+          : new Date(w.dueAt)
+        return {
+          ...w,
+          dueAt: addDays(baseDay, Math.max(1, days)).toISOString(),
+          updatedAt: at,
+          notify: { ...w.notify, lastFiredAt: undefined, snoozedUntil: undefined }
+        }
+      })
+      if (!count) return
+      patch((s) => ({ ...s, workItems: updated }))
+      setFlash({
+        id: createId('fl'),
+        title: `已批量顺延 ${count} 项工作`,
+        body: `截止日期已顺延 ${days} 天。`,
+        source: 'work',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({ ...s, workItems: prevItems }))
+          setFlash(null)
+        }
+      })
+    },
+    [patch]
+  )
+
+  const batchSetPriority = useCallback(
+    (ids: string[], priority: 'high' | 'normal') => {
+      const idSet = new Set(ids)
+      const prevItems = stateRef.current.workItems
+      const at = nowIso()
+      let count = 0
+      const updated = prevItems.map((w) => {
+        if (!idSet.has(w.id)) return w
+        count++
+        return { ...w, priority, updatedAt: at }
+      })
+      if (!count) return
+      patch((s) => ({ ...s, workItems: updated }))
+      setFlash({
+        id: createId('fl'),
+        title: `已将 ${count} 项标为「${priority === 'high' ? '重点优先' : '一般工作'}」`,
+        body: '可随时点击右侧撤销恢复。',
+        source: 'work',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({ ...s, workItems: prevItems }))
+          setFlash(null)
+        }
+      })
+    },
+    [patch]
+  )
+
+  const batchDeleteWork = useCallback(
+    (ids: string[]) => {
+      const idSet = new Set(ids)
+      const prevItems = stateRef.current.workItems
+      const remaining = prevItems.filter((w) => !idSet.has(w.id))
+      const removed = prevItems.length - remaining.length
+      if (!removed) return
+      patch((s) => ({ ...s, workItems: remaining }))
+      setFlash({
+        id: createId('fl'),
+        title: `已批量删除 ${removed} 项工作`,
+        body: '误删可点击右侧撤销恢复全部事项。',
+        source: 'info',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({ ...s, workItems: prevItems }))
+          setFlash(null)
+        }
+      })
+    },
+    [patch]
+  )
+
   const deleteReport = useCallback(
     (reportId: string) => {
       const target = stateRef.current.reports.find((r) => r.id === reportId)
@@ -997,6 +1114,10 @@ export function useAppState() {
     clearCompletedWork,
     postponeOverdue,
     postponeWorkItem,
+    batchCompleteWork,
+    batchPostponeWork,
+    batchSetPriority,
+    batchDeleteWork,
     deleteReport,
     loadDemoWork,
     shuffleQuote,

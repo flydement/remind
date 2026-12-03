@@ -16,6 +16,9 @@ export default function WorkList({
   empty,
   emptyAction,
   now = new Date(),
+  selectable = false,
+  selectedIds,
+  onToggleSelect,
   onToggle,
   onOpen,
   onDelete,
@@ -31,6 +34,9 @@ export default function WorkList({
   empty: string
   emptyAction?: { label: string; onClick: () => void }
   now?: Date
+  selectable?: boolean
+  selectedIds?: Set<string>
+  onToggleSelect?: (workId: string) => void
   onToggle: (w: WorkItem) => void
   onOpen: (w: WorkItem) => void
   onDelete?: (w: WorkItem) => void
@@ -86,20 +92,34 @@ export default function WorkList({
         const doneSub = subtasks.filter((s) => s.done).length
         const subPct = subtasks.length > 0 ? Math.round((doneSub / subtasks.length) * 100) : 0
         const expanded = Boolean(expandedIds[w.id])
+        const selected = Boolean(selectable && selectedIds?.has(w.id))
 
         return (
           <div
-            className={`work ${isDone ? 'done' : ''} ${isDoing ? 'doing' : ''} ${overdue ? 'overdue' : ''} ${w.pinned && !isDone ? 'pinned' : ''}`}
+            className={`work ${isDone ? 'done' : ''} ${isDoing ? 'doing' : ''} ${overdue ? 'overdue' : ''} ${w.pinned && !isDone ? 'pinned' : ''} ${selected ? 'selected' : ''}`}
             key={w.id}
           >
-            <button
-              type="button"
-              className={`check ${isDone ? 'on' : isDoing ? 'doing' : ''}`}
-              title={isDone ? '标为未完成' : '标为已完成'}
-              onClick={() => onToggle(w)}
-            />
+            {selectable ? (
+              <button
+                type="button"
+                className={`check select-box ${selected ? 'on' : ''}`}
+                title={selected ? '取消选中' : '选中该事项'}
+                onClick={() => onToggleSelect?.(w.id)}
+              />
+            ) : (
+              <button
+                type="button"
+                className={`check ${isDone ? 'on' : isDoing ? 'doing' : ''}`}
+                title={isDone ? '标为未完成' : '标为已完成'}
+                onClick={() => onToggle(w)}
+              />
+            )}
             <div style={{ minWidth: 0 }}>
-              <div className="title" onClick={() => onOpen(w)} style={{ cursor: 'pointer' }}>
+              <div
+                className="title"
+                onClick={() => (selectable ? onToggleSelect?.(w.id) : onOpen(w))}
+                style={{ cursor: 'pointer' }}
+              >
                 {w.pinned && !isDone ? <Pin size={13} color="var(--primary)" /> : null}
                 <span className="title-text">{w.title}</span>
                 {!isDone && w.priority === 'high' ? <span className="tag danger">重点</span> : null}

@@ -3,7 +3,10 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpenText,
+  CalendarDays,
+  CalendarPlus,
   Check,
+  CheckSquare,
   Columns3,
   FastForward,
   FileSpreadsheet,
@@ -24,10 +27,11 @@ import QuickComposer from '../components/QuickComposer'
 import { newWorkItem, type useAppState } from '../state'
 import WorkEditor from '../components/WorkEditor'
 import WorkList from '../components/WorkList'
+import WorkCalendar from '../components/WorkCalendar'
 import ExportExcelModal from '../components/ExportExcelModal'
 
 export type WorkFilter = 'open' | 'doing' | 'today' | 'overdue' | 'done' | 'all'
-type ViewMode = 'list' | 'kanban'
+type ViewMode = 'list' | 'kanban' | 'calendar'
 type SortBy = 'due' | 'priority' | 'created'
 
 interface WorkSection {
@@ -59,7 +63,9 @@ export default function WorkPage({
   onClearReportFilter?: () => void
   onBackToReports?: () => void
 }) {
-  const [view, setView] = useState<ViewMode>(() => readStored('rian-work-view', ['list', 'kanban'] as const, 'list'))
+  const [view, setView] = useState<ViewMode>(() =>
+    readStored('rian-work-view', ['list', 'kanban', 'calendar'] as const, 'list')
+  )
   const [filter, setFilter] = useState<WorkFilter>(initialFilter ?? 'open')
   const [sortBy, setSortBy] = useState<SortBy>(() =>
     readStored('rian-work-sort', ['due', 'priority', 'created'] as const, 'due')
@@ -67,6 +73,8 @@ export default function WorkPage({
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [onlyHigh, setOnlyHigh] = useState(false)
   const [query, setQuery] = useState('')
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [editing, setEditing] = useState<WorkItem | null>(null)
   const clearComposerRef = useRef<(() => void) | null>(null)
   const [excelOpen, setExcelOpen] = useState(false)
@@ -78,6 +86,10 @@ export default function WorkPage({
       localStorage.setItem('rian-work-view', view)
     } catch {
       // ignore storage errors
+    }
+    if (view !== 'list') {
+      setBatchMode(false)
+      setSelectedIds(new Set())
     }
   }, [view])
 
@@ -339,8 +351,31 @@ export default function WorkPage({
     )
   }
 
+  const toggleSelect = (id: string): void => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const exitBatchMode = (): void => {
+    setBatchMode(false)
+    setSelectedIds(new Set())
+  }
+
+  const activeSelectedIds = useMemo(
+    () => listItems.filter((w) => selectedIds.has(w.id)).map((w) => w.id),
+    [listItems, selectedIds]
+  )
+  const allVisibleSelected = listItems.length > 0 && activeSelectedIds.length === listItems.length
+
   const workListCommonProps = {
     now: app.now,
+    selectable: batchMode,
+    selectedIds,
+    onToggleSelect: toggleSelect,
     onToggle: (w: WorkItem) => app.toggleWork(w),
     onOpen: setEditing,
     onDelete: (w: WorkItem) => app.deleteWork(w.id),
@@ -365,7 +400,7 @@ export default function WorkPage({
     <>
       <PageHead
         title="工作事项"
-        sub="自然语言快速排期、按时间轴分组扫描，支持列表与可拖拽看板双视图。"
+        sub="自然语言快速排期、按时间轴分组扫描，支持列表、可拖拽看板与月历三视图。"
         right={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button
@@ -381,6 +416,9 @@ export default function WorkPage({
               </button>
               <button type="button" className={view === 'kanban' ? 'on' : ''} onClick={() => setView('kanban')}>
                 <Columns3 size={12} /> 看板
+              </button>
+              <button type="button" className={view === 'calendar' ? 'on' : ''} onClick={() => setView('calendar')}>
+                <CalendarDays size={12} /> 月历
               </button>
             </div>
           </div>
@@ -453,20 +491,24 @@ export default function WorkPage({
               </button>
             ))}
           </div>
-        ) : (
+        ) : view === 'kanban' ? (
           <div className="muted">可直接拖拽卡片跨列流转状态，点击卡片可编辑子步骤与提醒规则。</div>
+        ) : (
+          <div className="muted">按截止日全景俯瞰整月排期，点击日期格「+」可直达当天排期。</div>
         )}
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <select
-            className="toolbar-select"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortBy)}
-          >
-            <option value="due">按截止分组</option>
-            <option value="priority">按优先级</option>
-            <option value="created">按最新创建</option>
-          </select>
+          {view !== 'calendar' ? (
+            <select
+              className="toolbar-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortBy)}
+            >
+              <option value="due">按截止分组</option>
+              <option value="priority">按优先级</option>
+              <option value="created">按最新创建</option>
+            </select>
+          ) : null}
 
           <div className="search-wrap">
             <Search size={14} className="search-icon" />
@@ -531,6 +573,19 @@ export default function WorkPage({
           </div>
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {view === 'list' && listItems.length > 0 ? (
+              <button
+                type="button"
+                className={`btn ghost small ${batchMode ? 'active-outline' : ''}`}
+                onClick={() => {
+                  if (batchMode) exitBatchMode()
+                  else setBatchMode(true)
+                }}
+              >
+                <CheckSquare size={13} />
+                {batchMode ? '退出批量' : '批量管理'}
+              </button>
+            ) : null}
             {hasActiveFilter ? (
               <button className="btn ghost small" onClick={clearAllFilters}>
                 <X size={12} />
@@ -549,6 +604,76 @@ export default function WorkPage({
                 清理已完成 ({app.stats.done})
               </button>
             ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {batchMode && view === 'list' ? (
+        <div className="batch-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                if (allVisibleSelected) setSelectedIds(new Set())
+                else setSelectedIds(new Set(listItems.map((w) => w.id)))
+              }}
+            >
+              {allVisibleSelected ? '取消全选' : `全选当前 (${listItems.length})`}
+            </button>
+            <span className="muted">
+              已选 <b style={{ color: 'var(--primary)' }}>{activeSelectedIds.length}</b> 项
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn forest small"
+              disabled={activeSelectedIds.length === 0}
+              onClick={() => {
+                app.batchCompleteWork(activeSelectedIds)
+                exitBatchMode()
+              }}
+            >
+              <Check size={13} />
+              批量完成
+            </button>
+            <button
+              type="button"
+              className="btn ghost small"
+              disabled={activeSelectedIds.length === 0}
+              onClick={() => {
+                app.batchPostponeWork(activeSelectedIds, 1)
+                exitBatchMode()
+              }}
+            >
+              <CalendarPlus size={13} />
+              顺延 1 天
+            </button>
+            <button
+              type="button"
+              className="btn ghost small"
+              disabled={activeSelectedIds.length === 0}
+              onClick={() => {
+                app.batchSetPriority(activeSelectedIds, 'high')
+                exitBatchMode()
+              }}
+            >
+              <Flag size={13} />
+              标为重点
+            </button>
+            <button
+              type="button"
+              className="btn danger small"
+              disabled={activeSelectedIds.length === 0}
+              onClick={() => {
+                app.batchDeleteWork(activeSelectedIds)
+                exitBatchMode()
+              }}
+            >
+              <Trash2 size={13} />
+              批量删除
+            </button>
           </div>
         </div>
       ) : null}
@@ -596,6 +721,17 @@ export default function WorkPage({
             />
           )}
         </div>
+      ) : view === 'calendar' ? (
+        <WorkCalendar
+          items={baseMatched}
+          now={app.now}
+          onOpen={setEditing}
+          onToggle={(w) => app.toggleWork(w)}
+          onCreateForDate={(date) => {
+            const due = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 18, 0, 0, 0)
+            setEditing(newWorkItem({ dueAt: due.toISOString() }))
+          }}
+        />
       ) : (
         <div className="kanban-grid">
           {(
