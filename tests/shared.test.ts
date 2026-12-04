@@ -6,6 +6,7 @@ import {
   completeWorkItem,
   recordFocusMinutes,
   rolloverRepeats,
+  sanitizeInbox,
   snoozeWorkItem,
   tickScheduler
 } from '../src/shared/scheduler'
@@ -557,4 +558,30 @@ test('appearance: normalizes hex colors, sanitizes payloads, and builds wallpape
     assert.equal(comboVars['--primary'], normalizeHexColor(combo.accentColor))
     assert.ok(comboVars['--custom-bg-scrim'], `combo ${combo.id} should compute custom bg scrim`)
   }
+})
+
+test('scheduler: sanitizeInbox deduplicates IDs, normalizes invalid sources, and caps length at 100', () => {
+  const cleaned = sanitizeInbox([
+    null,
+    { id: '', title: 'bad' },
+    { id: 'nt_1', title: '喝口水', body: '休息一下', source: 'health', read: false, at: '2026-12-04T08:00:00.000Z' },
+    { id: 'nt_1', title: '喝口水重复', body: '重复项', source: 'health', read: true, at: '2026-12-04T08:00:00.000Z' },
+    { id: 'nt_2', title: '旧格式消息', body: '未知来源', source: 'legacy', at: '2026-12-04T07:00:00.000Z' }
+  ])
+  assert.equal(cleaned.length, 2)
+  assert.equal(cleaned[0].id, 'nt_1')
+  assert.equal(cleaned[0].read, false)
+  assert.equal(cleaned[1].id, 'nt_2')
+  assert.equal(cleaned[1].source, 'work')
+  assert.equal(cleaned[1].read, false)
+
+  const huge = Array.from({ length: 120 }, (_, i) => ({
+    id: `nt_bulk_${i}`,
+    title: `通知 ${i}`,
+    body: '',
+    source: 'quote',
+    read: false,
+    at: '2026-12-04T08:00:00.000Z'
+  }))
+  assert.equal(sanitizeInbox(huge).length, 100)
 })

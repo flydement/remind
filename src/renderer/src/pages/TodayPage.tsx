@@ -65,7 +65,7 @@ export default function TodayPage({
   const [copiedQuote, setCopiedQuote] = useState(false)
   const [copiedList, setCopiedList] = useState(false)
   const [scheduleTab, setScheduleTab] = useState<'priority' | 'today' | 'doing'>('priority')
-  const [inboxFilter, setInboxFilter] = useState<'all' | 'work' | 'health' | 'quote'>('all')
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'work' | 'health' | 'quote'>('all')
   const [notifyBannerHidden, setNotifyBannerHidden] = useState(() => {
     try {
       return sessionStorage.getItem('rian-hide-notify-banner') === '1'
@@ -99,11 +99,27 @@ export default function TodayPage({
       .slice(0, 7)
   }, [app.state.workItems, app.now, scheduleTab])
 
+  const inboxCounts = useMemo(() => {
+    let unread = 0
+    let work = 0
+    let health = 0
+    let quoteCount = 0
+    for (const n of app.state.inbox) {
+      if (!n.read) unread++
+      if (n.source === 'work') work++
+      else if (n.source === 'health') health++
+      else if (n.source === 'quote') quoteCount++
+    }
+    return { all: app.state.inbox.length, unread, work, health, quote: quoteCount }
+  }, [app.state.inbox])
+
   const filteredInbox = useMemo(
     () =>
-      app.state.inbox
-        .filter((n) => inboxFilter === 'all' || n.source === inboxFilter)
-        .slice(0, 8),
+      app.state.inbox.filter((n) => {
+        if (inboxFilter === 'all') return true
+        if (inboxFilter === 'unread') return !n.read
+        return n.source === inboxFilter
+      }),
     [app.state.inbox, inboxFilter]
   )
 
@@ -542,17 +558,31 @@ export default function TodayPage({
 
           <div className="card">
             <div className="section-head">
-              <h3>
-                <Bell size={15} color="var(--primary)" /> 消息动态
-              </h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0 }}>
+                  <Bell size={15} color="var(--primary)" /> 消息动态
+                </h3>
+                {app.stats.unreadInbox > 0 ? (
+                  <span className="tag primary">{app.stats.unreadInbox} 未读</span>
+                ) : app.state.inbox.length > 0 ? (
+                  <span className="tag">共 {app.state.inbox.length} 条</span>
+                ) : null}
+              </div>
               {app.state.inbox.length > 0 ? (
-                <div style={{ display: 'flex', gap: 4 }}>
+                <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                   {app.stats.unreadInbox > 0 ? (
-                    <button className="icon-btn" title="全部标为已读" onClick={app.markAllInboxRead}>
-                      <CheckCheck size={14} />
+                    <button
+                      type="button"
+                      className="btn ghost small"
+                      style={{ padding: '4px 9px', fontSize: 12 }}
+                      title="将全部未读消息标为已读"
+                      onClick={app.markAllInboxRead}
+                    >
+                      <CheckCheck size={13} />
+                      全部已读
                     </button>
                   ) : null}
-                  <button className="icon-btn" title="清空通知记录" onClick={app.clearInbox}>
+                  <button type="button" className="icon-btn" title="清空通知记录" onClick={app.clearInbox}>
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -562,14 +592,16 @@ export default function TodayPage({
               <div className="filters" style={{ marginBottom: 8 }}>
                 {(
                   [
-                    ['all', '全部'],
-                    ['work', '事项'],
-                    ['health', '健康'],
-                    ['quote', '文库']
+                    ['all', `全部 (${inboxCounts.all})`],
+                    ['unread', `未读 (${inboxCounts.unread})`],
+                    ['work', inboxCounts.work > 0 ? `事项 (${inboxCounts.work})` : '事项'],
+                    ['health', inboxCounts.health > 0 ? `健康 (${inboxCounts.health})` : '健康'],
+                    ['quote', inboxCounts.quote > 0 ? `文库 (${inboxCounts.quote})` : '文库']
                   ] as const
                 ).map(([k, label]) => (
                   <button
                     key={k}
+                    type="button"
                     className={`chip ${inboxFilter === k ? 'on' : ''}`}
                     onClick={() => setInboxFilter(k)}
                   >
@@ -586,6 +618,7 @@ export default function TodayPage({
                       key={n.id}
                       className={n.read ? '' : 'unread'}
                       style={{ cursor: n.workId || !n.read ? 'pointer' : 'default' }}
+                      title={!n.read ? '点击标为已读' : n.workId ? '点击查看关联事项' : undefined}
                       onClick={() => {
                         if (!n.read) app.markInboxRead(n.id)
                         if (!n.workId) return
@@ -593,7 +626,7 @@ export default function TodayPage({
                         if (found) setEditing(found)
                       }}
                     >
-                      <span className={`inbox-dot ${n.source}`} />
+                      <span className={`inbox-dot is-${n.source}`} />
                       <div>
                         <b style={{ opacity: n.read ? 0.78 : 1 }}>{n.title}</b>
                         <div className="muted">
@@ -605,7 +638,11 @@ export default function TodayPage({
                 </ul>
               ) : (
                 <div className="empty" style={{ padding: '18px 8px' }}>
-                  暂无消息记录，系统将按设定计划准时推送。
+                  {inboxFilter === 'unread' && app.state.inbox.length > 0
+                    ? '所有消息均已阅读。'
+                    : inboxFilter !== 'all' && app.state.inbox.length > 0
+                      ? '该分类下暂无消息记录。'
+                      : '暂无消息记录，系统将按设定计划准时推送。'}
                 </div>
               )}
             </div>

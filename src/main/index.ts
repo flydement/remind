@@ -10,7 +10,7 @@ import {
   seedHealth,
   seedQuotes
 } from '../shared/defaults'
-import { completeWorkItem, rolloverRepeats, snoozeWorkItem, tickScheduler } from '../shared/scheduler'
+import { completeWorkItem, rolloverRepeats, sanitizeInbox, snoozeWorkItem, tickScheduler } from '../shared/scheduler'
 
 app.setName('小猫工作助手')
 app.setAppUserModelId('com.rian.remind')
@@ -78,7 +78,7 @@ function loadState(): AppState {
         healthCatalogVersion: Math.max(prevHealthCatalog, HEALTH_CATALOG_VERSION)
       },
       reports: parsed.reports ?? [],
-      inbox: parsed.inbox ?? [],
+      inbox: sanitizeInbox(parsed.inbox),
       focusStats: { ...EMPTY_STATE.focusStats!, ...(parsed.focusStats ?? {}) }
     }
   } catch {

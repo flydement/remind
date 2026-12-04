@@ -23,6 +23,7 @@ import {
   isDndActive,
   recordFocusMinutes,
   rolloverRepeats,
+  sanitizeInbox,
   snoozeWorkItem,
   tickScheduler
 } from '@shared/scheduler'
@@ -109,7 +110,7 @@ function hydrate(raw: Partial<AppState> | null | undefined): AppState {
       customAppearance: sanitizeCustomAppearance(safe.settings?.customAppearance)
     },
     reports: Array.isArray(safe.reports) ? safe.reports : [],
-    inbox: Array.isArray(safe.inbox) ? safe.inbox : [],
+    inbox: sanitizeInbox(safe.inbox),
     focusStats: { ...base.focusStats!, ...(safe.focusStats ?? {}) }
   }
 }
@@ -137,11 +138,14 @@ export function useAppState() {
   const [now, setNow] = useState<Date>(() => new Date())
   const [flash, setFlash] = useState<FlashMessage | null>(null)
   const [reminderQueue, setReminderQueue] = useState<NotifyEvent[]>([])
+  const reminderQueueRef = useRef(reminderQueue)
+  reminderQueueRef.current = reminderQueue
   const [focusTimer, setFocusTimer] = useState<FocusTimerState>(IDLE_FOCUS)
   const focusTimerRef = useRef(focusTimer)
   focusTimerRef.current = focusTimer
   const focusEndAtRef = useRef<number | null>(null)
   const defaultFaviconRef = useRef<string | null>(null)
+  const lastStorageRawRef = useRef<string | null>(null)
   const [notifyPerm, setNotifyPerm] = useState<NotificationPermission>(
     typeof Notification === 'undefined' ? 'denied' : Notification.permission
   )
@@ -215,8 +219,6 @@ export function useAppState() {
     })
   }, [])
 
-  const dismissReminder = useCallback(() => setReminderQueue((q) => q.slice(1)), [])
-
   const persist = useCallback(async (next: AppState) => {
     stateRef.current = next
     setState(next)
@@ -224,7 +226,9 @@ export function useAppState() {
       await window.rian.setState(next)
     } else {
       try {
-        localStorage.setItem('rian-state', JSON.stringify(next))
+        const serialized = JSON.stringify(next)
+        localStorage.setItem('rian-state', serialized)
+        lastStorageRawRef.current = serialized
       } catch {
         setFlash({
           id: createId('fl'),
@@ -245,6 +249,20 @@ export function useAppState() {
     },
     [persist]
   )
+
+  const dismissReminder = useCallback(() => {
+    const active = reminderQueueRef.current[0]
+    setReminderQueue((q) => q.slice(1))
+    if (!active) return
+    patch((s) => {
+      const hasUnread = s.inbox.some((n) => n.id === active.id && !n.read)
+      if (!hasUnread) return s
+      return {
+        ...s,
+        inbox: s.inbox.map((n) => (n.id === active.id ? { ...n, read: true } : n))
+      }
+    })
+  }, [patch])
 
   const setTheme = useCallback(
     (nextTheme: ThemeMode) => {
@@ -512,7 +530,11 @@ export function useAppState() {
               (parsed.quoteSettings?.catalogVersion ?? 1) < QUOTES_CATALOG_VERSION ||
               (parsed.settings?.healthCatalogVersion ?? 1) < HEALTH_CATALOG_VERSION
             ) {
-              localStorage.setItem('rian-state', JSON.stringify(hydrated))
+              const upgraded = JSON.stringify(hydrated)
+              localStorage.setItem('rian-state', upgraded)
+              lastStorageRawRef.current = upgraded
+            } else {
+              lastStorageRawRef.current = raw
             }
           } catch {
             const fb = fallbackState()
@@ -525,6 +547,7 @@ export function useAppState() {
           if (e.key !== 'rian-state' || !e.newValue) return
           try {
             const synced = hydrate(JSON.parse(e.newValue) as AppState)
+            lastStorageRawRef.current = e.newValue
             stateRef.current = synced
             setState(synced)
           } catch {
@@ -543,6 +566,17 @@ export function useAppState() {
   useEffect(() => {
     if (!ready || window.rian) return
     const tick = (): void => {
+      try {
+        const latestRaw = localStorage.getItem('rian-state')
+        if (latestRaw && latestRaw !== lastStorageRawRef.current) {
+          const synced = hydrate(JSON.parse(latestRaw) as Partial<AppState>)
+          lastStorageRawRef.current = latestRaw
+          stateRef.current = synced
+          setState(synced)
+        }
+      } catch {
+        // fallback to in-memory stateRef
+      }
       const current = stateRef.current
       const rolled = rolloverRepeats(current)
       const { state: next, events } = tickScheduler(rolled)

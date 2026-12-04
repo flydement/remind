@@ -312,3 +312,30 @@ export function recordFocusMinutes(
     : state.workItems
   return { ...state, focusStats, workItems }
 }
+
+export function sanitizeInbox(raw: unknown): NotifyEvent[] {
+  if (!Array.isArray(raw)) return []
+  const seenIds = new Set<string>()
+  const result: NotifyEvent[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const ev = item as Partial<NotifyEvent>
+    if (typeof ev.id !== 'string' || !ev.id || typeof ev.title !== 'string') continue
+    if (seenIds.has(ev.id)) continue
+    seenIds.add(ev.id)
+    const source: NotifyEvent['source'] =
+      ev.source === 'work' || ev.source === 'quote' || ev.source === 'health' ? ev.source : 'work'
+    result.push({
+      id: ev.id,
+      at: typeof ev.at === 'string' && ev.at ? ev.at : new Date().toISOString(),
+      title: ev.title,
+      body: typeof ev.body === 'string' ? ev.body : '',
+      source,
+      read: Boolean(ev.read),
+      modal: ev.modal ? true : undefined,
+      workId: typeof ev.workId === 'string' ? ev.workId : undefined
+    })
+    if (result.length >= 100) break
+  }
+  return result
+}
