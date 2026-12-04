@@ -17,7 +17,7 @@ import {
 } from 'lucide-react'
 import type { HealthReminder, PageId, WorkItem } from '@shared/types'
 import { createId } from '@shared/ids'
-import { formatDateTimeCn, inWorkHours, isSameDay, nowIso } from '@shared/time'
+import { formatDateCn, formatDateTimeCn, inWorkHours, isSameDay, nowIso } from '@shared/time'
 import pinkCatBanner from '../assets/pink-cat-banner.svg'
 import PageHead from '../components/PageHead'
 import QuickComposer from '../components/QuickComposer'
@@ -63,6 +63,7 @@ export default function TodayPage({
   const clearComposerRef = useRef<(() => void) | null>(null)
   const [showAnswer, setShowAnswer] = useState(false)
   const [copiedQuote, setCopiedQuote] = useState(false)
+  const [copiedList, setCopiedList] = useState(false)
   const [scheduleTab, setScheduleTab] = useState<'priority' | 'today' | 'doing'>('priority')
   const [inboxFilter, setInboxFilter] = useState<'all' | 'work' | 'health' | 'quote'>('all')
   const [notifyBannerHidden, setNotifyBannerHidden] = useState(() => {
@@ -144,6 +145,25 @@ export default function TodayPage({
     if (await copyQuoteText(payload)) {
       setCopiedQuote(true)
       window.setTimeout(() => setCopiedQuote(false), 1800)
+    }
+  }
+
+  const handleCopyScheduleList = async (): Promise<void> => {
+    if (!upcoming.length) return
+    const tabTitle =
+      scheduleTab === 'today' ? '今日到期事项' : scheduleTab === 'doing' ? '正在推进事项' : '近期优先排期'
+    const lines = upcoming.map((w, idx) => {
+      const prio = w.priority === 'high' ? '【重点】' : ''
+      const st = w.status === 'doing' ? ' [进行中]' : ''
+      const sub = w.subtasks?.length
+        ? `（步骤 ${w.subtasks.filter((s) => s.done).length}/${w.subtasks.length}）`
+        : ''
+      return `${idx + 1}. ${prio}${w.title}${st}${sub}（截止 ${formatDateCn(w.dueAt)}）`
+    })
+    const payload = `${tabTitle}（${formatDateCn(app.now.toISOString())}）\n${lines.join('\n')}`
+    if (await copyQuoteText(payload)) {
+      setCopiedList(true)
+      window.setTimeout(() => setCopiedList(false), 1800)
     }
   }
 
@@ -380,7 +400,18 @@ export default function TodayPage({
                 </button>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {upcoming.length > 0 ? (
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => void handleCopyScheduleList()}
+                  title="一键复制当前清单，方便群聊同步或早会汇报"
+                >
+                  {copiedList ? <Check size={13} color="var(--forest)" /> : <Copy size={13} />}
+                  {copiedList ? '已复制' : '复制清单'}
+                </button>
+              ) : null}
               {app.stats.overdue > 0 ? (
                 <button
                   className="btn ghost small"

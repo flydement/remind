@@ -179,6 +179,20 @@ export default function CommandPalette({
             }
           ]
         : []),
+      {
+        id: 'act-custom-appearance',
+        group: '外观主题',
+        title: '自定义主题色彩 / 背景图 / Logo',
+        hint: '打开个性化定制工作区',
+        searchExtra: '颜色 壁纸 头像 图标 品牌名称 背景',
+        icon: Sparkles,
+        run: () => {
+          go('settings')
+          window.setTimeout(() => {
+            document.getElementById('custom-appearance-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }, 60)
+        }
+      },
       ...THEME_OPTIONS.map((t) => ({
         id: `theme-${t.id}`,
         group: '外观主题',

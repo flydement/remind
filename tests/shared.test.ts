@@ -23,6 +23,7 @@ import {
   seedQuotes
 } from '../src/shared/defaults'
 import {
+  APPEARANCE_COMBOS,
   buildAppearanceCssVars,
   BUILTIN_WALLPAPERS,
   darkenHex,
@@ -547,4 +548,13 @@ test('appearance: normalizes hex colors, sanitizes payloads, and builds wallpape
   assert.equal(vars['--bg'], '#f8f5ff')
   assert.ok(vars['--custom-bg-scrim'].includes('rgba(248, 245, 255, 0.95)'))
   assert.equal(vars['--custom-bg-blur'], '0px')
+
+  assert.ok(APPEARANCE_COMBOS.length >= 4)
+  for (const combo of APPEARANCE_COMBOS) {
+    const sanitizedCombo = sanitizeCustomAppearance(combo.appearance)
+    assert.ok(sanitizedCombo, `combo ${combo.id} should produce non-empty sanitized appearance`)
+    const comboVars = buildAppearanceCssVars(sanitizedCombo, combo.theme ?? 'slate')
+    assert.equal(comboVars['--primary'], normalizeHexColor(combo.accentColor))
+    assert.ok(comboVars['--custom-bg-scrim'], `combo ${combo.id} should compute custom bg scrim`)
+  }
 })

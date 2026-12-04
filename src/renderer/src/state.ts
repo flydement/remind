@@ -960,6 +960,54 @@ export function useAppState() {
     [patch]
   )
 
+  const rescheduleWorkItem = useCallback(
+    (workId: string, targetDate: Date) => {
+      const target = stateRef.current.workItems.find((w) => w.id === workId)
+      if (!target) return
+      const targetDayKey = toLocalDate(targetDate)
+      if (toLocalDate(new Date(target.dueAt)) === targetDayKey) return
+      const prevDue = target.dueAt
+      const nextDue = new Date(
+        targetDate.getFullYear(),
+        targetDate.getMonth(),
+        targetDate.getDate(),
+        18,
+        0,
+        0,
+        0
+      ).toISOString()
+      const at = nowIso()
+      patch((s) => ({
+        ...s,
+        workItems: s.workItems.map((w) =>
+          w.id === workId
+            ? {
+                ...w,
+                dueAt: nextDue,
+                updatedAt: at,
+                notify: { ...w.notify, lastFiredAt: undefined, snoozedUntil: undefined }
+              }
+            : w
+        )
+      }))
+      setFlash({
+        id: createId('fl'),
+        title: `已改期「${target.title}」`,
+        body: `截止日期已调整为 ${targetDayKey}。`,
+        source: 'work',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({
+            ...s,
+            workItems: s.workItems.map((w) => (w.id === workId ? { ...w, dueAt: prevDue, updatedAt: nowIso() } : w))
+          }))
+          setFlash(null)
+        }
+      })
+    },
+    [patch]
+  )
+
   const shuffleQuote = useCallback(() => {
     const s = stateRef.current.quoteSettings
     const pool = stateRef.current.quotes.filter((q) => q.enabled && s.kinds.includes(q.kind))
@@ -1114,6 +1162,7 @@ export function useAppState() {
     clearCompletedWork,
     postponeOverdue,
     postponeWorkItem,
+    rescheduleWorkItem,
     batchCompleteWork,
     batchPostponeWork,
     batchSetPriority,

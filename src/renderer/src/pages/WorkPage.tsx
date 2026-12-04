@@ -494,7 +494,7 @@ export default function WorkPage({
         ) : view === 'kanban' ? (
           <div className="muted">可直接拖拽卡片跨列流转状态，点击卡片可编辑子步骤与提醒规则。</div>
         ) : (
-          <div className="muted">按截止日全景俯瞰整月排期，点击日期格「+」可直达当天排期。</div>
+          <div className="muted">按截止日全景俯瞰整月排期，支持拖拽任务胶囊跨日改期，点击「+」直达当天新建。</div>
         )}
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -727,6 +727,7 @@ export default function WorkPage({
           now={app.now}
           onOpen={setEditing}
           onToggle={(w) => app.toggleWork(w)}
+          onReschedule={(wId, date) => app.rescheduleWorkItem(wId, date)}
           onCreateForDate={(date) => {
             const due = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 18, 0, 0, 0)
             setEditing(newWorkItem({ dueAt: due.toISOString() }))

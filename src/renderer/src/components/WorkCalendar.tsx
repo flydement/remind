@@ -10,16 +10,20 @@ export default function WorkCalendar({
   now,
   onOpen,
   onToggle,
-  onCreateForDate
+  onCreateForDate,
+  onReschedule
 }: {
   items: WorkItem[]
   now: Date
   onOpen: (w: WorkItem) => void
   onToggle: (w: WorkItem) => void
   onCreateForDate: (date: Date) => void
+  onReschedule?: (workId: string, targetDate: Date) => void
 }) {
   const [monthOffset, setMonthOffset] = useState(0)
   const [selectedDayKey, setSelectedDayKey] = useState<string>(() => toLocalDate(now))
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null)
 
   const viewMonth = useMemo(
     () => new Date(now.getFullYear(), now.getMonth() + monthOffset, 1, 12, 0, 0, 0),
@@ -140,8 +144,29 @@ export default function WorkCalendar({
             return (
               <div
                 key={cell.key}
-                className={`cal-cell ${cell.inMonth ? '' : 'out-month'} ${cell.isToday ? 'today' : ''} ${isSelected ? 'selected' : ''}`}
+                className={`cal-cell ${cell.inMonth ? '' : 'out-month'} ${cell.isToday ? 'today' : ''} ${isSelected ? 'selected' : ''} ${dragOverKey === cell.key ? 'drag-over' : ''}`}
                 onClick={() => setSelectedDayKey(cell.key)}
+                onDragOver={(e) => {
+                  if (!onReschedule) return
+                  e.preventDefault()
+                  if (dragOverKey !== cell.key) setDragOverKey(cell.key)
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOverKey((prev) => (prev === cell.key ? null : prev))
+                  }
+                }}
+                onDrop={(e) => {
+                  if (!onReschedule) return
+                  e.preventDefault()
+                  const wid = draggingId || e.dataTransfer.getData('text/plain')
+                  setDraggingId(null)
+                  setDragOverKey(null)
+                  if (wid) {
+                    onReschedule(wid, cell.date)
+                    setSelectedDayKey(cell.key)
+                  }
+                }}
               >
                 <div className="cal-cell-top">
                   <span className="cal-day-num">{cell.date.getDate()}</span>
@@ -175,8 +200,18 @@ export default function WorkCalendar({
                       <button
                         key={w.id}
                         type="button"
-                        className={`cal-pill ${tone}`}
-                        title={`${w.title}${w.priority === 'high' ? '（重点）' : ''}`}
+                        draggable={Boolean(onReschedule)}
+                        onDragStart={(e) => {
+                          setDraggingId(w.id)
+                          e.dataTransfer.effectAllowed = 'move'
+                          e.dataTransfer.setData('text/plain', w.id)
+                        }}
+                        onDragEnd={() => {
+                          setDraggingId(null)
+                          setDragOverKey(null)
+                        }}
+                        className={`cal-pill ${tone} ${draggingId === w.id ? 'dragging' : ''}`}
+                        title={`${w.title}${w.priority === 'high' ? '（重点）' : ''}${onReschedule ? ' · 可拖拽改期' : ''}`}
                         onClick={(e) => {
                           e.stopPropagation()
                           onOpen(w)

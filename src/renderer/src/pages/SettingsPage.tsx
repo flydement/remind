@@ -17,6 +17,7 @@ import {
 import { THEME_OPTIONS } from '@shared/types'
 import {
   ACCENT_PRESETS,
+  APPEARANCE_COMBOS,
   BUILTIN_WALLPAPERS,
   hasCustomAppearance,
   isSafeImageSrc
@@ -244,6 +245,31 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
               恢复主题默认
             </button>
           ) : null}
+        </div>
+
+        <div className="combo-presets-row">
+          <span className="muted" style={{ fontWeight: 600 }}>
+            一键灵感搭配：
+          </span>
+          {APPEARANCE_COMBOS.map((combo) => {
+            const active =
+              custom?.accentColor === combo.accentColor && custom?.bgImage === combo.appearance.bgImage
+            return (
+              <button
+                key={combo.id}
+                type="button"
+                className={`combo-pill ${active ? 'active' : ''}`}
+                onClick={() => {
+                  if (combo.theme) app.setTheme(combo.theme)
+                  app.updateAppearance(combo.appearance)
+                  setAppearMsg({ ok: true, text: `已套用灵感方案「${combo.name}」，可继续微调色彩、背景与 Logo。` })
+                }}
+              >
+                <i style={{ background: combo.preview }} />
+                <span>{combo.name}</span>
+              </button>
+            )
+          })}
         </div>
 
         <div className="custom-color-grid">

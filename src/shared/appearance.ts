@@ -133,6 +133,82 @@ export const BUILTIN_WALLPAPERS = [
   }
 ] as const
 
+export interface AppearanceCombo {
+  id: string
+  name: string
+  theme?: ThemeMode
+  preview: string
+  accentColor: string
+  appearance: Partial<CustomAppearance>
+}
+
+export const APPEARANCE_COMBOS: AppearanceCombo[] = [
+  {
+    id: 'aurora-glass',
+    name: '极光玻璃',
+    theme: 'slate',
+    preview: 'linear-gradient(135deg, #c4b5fd 0%, #93c5fd 55%, #f9a8d4 100%)',
+    accentColor: '#7c3aed',
+    appearance: {
+      accentColor: '#7c3aed',
+      bgColor: undefined,
+      sidebarColor: undefined,
+      bgImage: BUILTIN_WALLPAPERS[0].url,
+      bgOverlay: 0.58,
+      bgBlur: 2,
+      cardOpacity: 0.9
+    }
+  },
+  {
+    id: 'sakura-glow',
+    name: '樱落粉霞',
+    theme: 'cute',
+    preview: 'linear-gradient(135deg, #fbcfe8 0%, #fda4af 55%, #fed7aa 100%)',
+    accentColor: '#ec4899',
+    appearance: {
+      accentColor: '#ec4899',
+      bgColor: undefined,
+      sidebarColor: undefined,
+      bgImage: BUILTIN_WALLPAPERS[1].url,
+      bgOverlay: 0.54,
+      bgBlur: 0,
+      cardOpacity: 0.92
+    }
+  },
+  {
+    id: 'bamboo-zen',
+    name: '青竹森系',
+    theme: 'eyecare',
+    preview: 'linear-gradient(135deg, #86efac 0%, #6ee7b7 55%, #7dd3fc 100%)',
+    accentColor: '#059669',
+    appearance: {
+      accentColor: '#059669',
+      bgColor: undefined,
+      sidebarColor: undefined,
+      bgImage: BUILTIN_WALLPAPERS[2].url,
+      bgOverlay: 0.6,
+      bgBlur: 0,
+      cardOpacity: 0.92
+    }
+  },
+  {
+    id: 'starlight-neon',
+    name: '深海星夜',
+    theme: 'dark',
+    preview: 'linear-gradient(135deg, #0f172a 0%, #312e81 55%, #0284c7 100%)',
+    accentColor: '#38bdf8',
+    appearance: {
+      accentColor: '#38bdf8',
+      bgColor: undefined,
+      sidebarColor: undefined,
+      bgImage: BUILTIN_WALLPAPERS[3].url,
+      bgOverlay: 0.5,
+      bgBlur: 0,
+      cardOpacity: 0.88
+    }
+  }
+]
+
 export function normalizeHexColor(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined
   const s = raw.trim().toLowerCase()
