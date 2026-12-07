@@ -20,6 +20,7 @@ import { createId } from '@shared/ids'
 import { formatDateCn, formatDateTimeCn, inWorkHours, isSameDay, nowIso } from '@shared/time'
 import pinkCatBanner from '../assets/pink-cat-banner.svg'
 import guangshengMascot from '../assets/guangsheng-mascot.png'
+import DateWeatherWidget from '../components/DateWeatherWidget'
 import PageHead from '../components/PageHead'
 import QuickComposer from '../components/QuickComposer'
 import type { useAppState } from '../state'
@@ -232,6 +233,8 @@ export default function TodayPage({
           </>
         }
       />
+
+      <DateWeatherWidget />
 
       {app.theme === 'guangsheng' ? (
         <div className="card guangsheng-hero-card">
