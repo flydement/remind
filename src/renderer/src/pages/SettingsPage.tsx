@@ -31,18 +31,6 @@ import PageHead from '../components/PageHead'
 import type { useAppState } from '../state'
 import { processUploadedLogo, processUploadedWallpaper } from '../utils/imageUpload'
 
-const DEFAULT_SIDEBAR_COLOR: Record<string, string> = {
-  slate: '#eef2f7',
-  guangsheng: '#ffffff',
-  eyecare: '#dae8dc',
-  minimal: '#eceef0',
-  cute: '#ffecf3',
-  pinkcat: '#ffe5f0',
-  cartoon: '#fef3c7',
-  paper: '#efe6d8',
-  dark: '#0f1729'
-}
-
 export default function SettingsPage({ app }: { app: ReturnType<typeof useAppState> }) {
   const s = app.state.settings
   const customThemes = app.customThemes
@@ -726,7 +714,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                     <button
                       type="button"
                       className="icon-btn"
-                      title="恢复基底 Logo"
+                      title="恢复默认 Logo"
                       onClick={() => patchDraft({ logoImage: undefined })}
                     >
                       <Trash2 size={14} />
@@ -766,7 +754,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                     <input
                       value={draftAppearance.brandName ?? ''}
                       maxLength={24}
-                      placeholder="默认跟随基底主题"
+                      placeholder="默认：小猫工作助手"
                       onChange={(e) => patchDraft({ brandName: e.target.value })}
                     />
                   </div>
@@ -775,7 +763,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                     <input
                       value={draftAppearance.brandSubtitle ?? ''}
                       maxLength={36}
-                      placeholder="默认跟随基底主题"
+                      placeholder="默认：日程追踪与效率中枢"
                       onChange={(e) => patchDraft({ brandSubtitle: e.target.value })}
                     />
                   </div>
