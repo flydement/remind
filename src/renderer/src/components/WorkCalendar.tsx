@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Play, Plus } from 'lucide-react'
 import type { WorkItem } from '@shared/types'
 import { addDays, isPastDue, isSameDay, startOfWeek, toLocalDate, weekdayCn } from '@shared/time'
 
@@ -11,7 +11,10 @@ export default function WorkCalendar({
   onOpen,
   onToggle,
   onCreateForDate,
-  onReschedule
+  onReschedule,
+  onCycleDoing,
+  onPostponeOneDay,
+  onStartFocus
 }: {
   items: WorkItem[]
   now: Date
@@ -19,6 +22,9 @@ export default function WorkCalendar({
   onToggle: (w: WorkItem) => void
   onCreateForDate: (date: Date) => void
   onReschedule?: (workId: string, targetDate: Date) => void
+  onCycleDoing?: (w: WorkItem) => void
+  onPostponeOneDay?: (w: WorkItem) => void
+  onStartFocus?: (w: WorkItem) => void
 }) {
   const [monthOffset, setMonthOffset] = useState(0)
   const [selectedDayKey, setSelectedDayKey] = useState<string>(() => toLocalDate(now))
@@ -297,6 +303,36 @@ export default function WorkCalendar({
                       {w.notes.trim() ? <div className="work-note-line">{w.notes.trim()}</div> : null}
                     </div>
                     <div className="work-actions">
+                      {!isDone && onCycleDoing ? (
+                        <button
+                          type="button"
+                          className="btn ghost small"
+                          title={isDoing ? '暂停推进' : '开始推进'}
+                          onClick={() => onCycleDoing(w)}
+                        >
+                          {isDoing ? '暂停' : '推进'}
+                        </button>
+                      ) : null}
+                      {!isDone && onPostponeOneDay ? (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="顺延 1 天"
+                          onClick={() => onPostponeOneDay(w)}
+                        >
+                          <CalendarPlus size={14} />
+                        </button>
+                      ) : null}
+                      {!isDone && onStartFocus ? (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="开始番茄专注"
+                          onClick={() => onStartFocus(w)}
+                        >
+                          <Play size={14} />
+                        </button>
+                      ) : null}
                       <button type="button" className="btn ghost small" onClick={() => onOpen(w)}>
                         编辑
                       </button>

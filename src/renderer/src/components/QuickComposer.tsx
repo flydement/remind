@@ -52,6 +52,19 @@ export default function QuickComposer({
     ]
   }, [app.now])
 
+  const topTags = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const w of app.state.workItems) {
+      for (const t of w.tags) {
+        counts.set(t, (counts.get(t) ?? 0) + 1)
+      }
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([tag]) => tag)
+  }, [app.state.workItems])
+
   const resetAll = (): void => {
     setText('')
     setPriorityOverride(null)
@@ -70,6 +83,10 @@ export default function QuickComposer({
 
   const appendSnippet = (snippet: string): void => {
     const trimmed = text.trim()
+    if (trimmed.split(/\s+/).includes(snippet)) {
+      inputRef.current?.focus()
+      return
+    }
     const next = trimmed ? `${trimmed} ${snippet}` : snippet
     handleTextChange(next)
     inputRef.current?.focus()
@@ -279,6 +296,17 @@ export default function QuickComposer({
           >
             + 工作日重复
           </button>
+          {topTags.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              className="sample-pill quick-chip"
+              title={`快速插入标签 #${tag}`}
+              onClick={() => appendSnippet(`#${tag}`)}
+            >
+              #{tag}
+            </button>
+          ))}
           {showOnboardingSamples && SAMPLES[1] ? (
             <button
               type="button"

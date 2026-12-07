@@ -728,6 +728,9 @@ export default function WorkPage({
           onOpen={setEditing}
           onToggle={(w) => app.toggleWork(w)}
           onReschedule={(wId, date) => app.rescheduleWorkItem(wId, date)}
+          onCycleDoing={(w) => app.setWorkStatus(w.id, w.status === 'doing' ? 'todo' : 'doing')}
+          onPostponeOneDay={(w) => app.postponeWorkItem(w.id, 1)}
+          onStartFocus={(w) => app.startFocus(undefined, w.id)}
           onCreateForDate={(date) => {
             const due = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 18, 0, 0, 0)
             setEditing(newWorkItem({ dueAt: due.toISOString() }))

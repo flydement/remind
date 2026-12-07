@@ -38,6 +38,7 @@ import pinkCatPeeker from './assets/pink-cat-peeker.svg'
 import pinkCatCorner from './assets/pink-cat-corner.svg'
 import CommandPalette from './components/CommandPalette'
 import ExportExcelModal from './components/ExportExcelModal'
+import ShortcutsModal from './components/ShortcutsModal'
 import WorkEditor from './components/WorkEditor'
 import TodayPage from './pages/TodayPage'
 import WorkPage, { type WorkFilter } from './pages/WorkPage'
@@ -80,6 +81,7 @@ export default function App() {
   const [mobileThemeOpen, setMobileThemeOpen] = useState(false)
   const [globalEditing, setGlobalEditing] = useState<WorkItem | null>(null)
   const [globalExcelOpen, setGlobalExcelOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem('rian-sidebar-collapsed') === '1'
@@ -121,6 +123,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        setShortcutsOpen(false)
         setCmdOpen((v) => !v)
         return
       }
@@ -133,6 +136,10 @@ export default function App() {
         return
       }
       if (e.key === 'Escape') {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false)
+          return
+        }
         if (themeMenuOpen || mobileThemeOpen) {
           setThemeMenuOpen(false)
           setMobileThemeOpen(false)
@@ -154,9 +161,23 @@ export default function App() {
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
-        e.key.toLowerCase() === 'n' &&
+        e.key === '?' &&
         !cmdOpen &&
         !globalEditing
+      ) {
+        e.preventDefault()
+        setShortcutsOpen((v) => !v)
+        return
+      }
+      if (
+        !editable &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'n' &&
+        !cmdOpen &&
+        !globalEditing &&
+        !shortcutsOpen
       ) {
         const input = document.querySelector<HTMLInputElement>('[data-quick-composer="true"]')
         if (input) {
@@ -173,7 +194,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [app.reminder, app.dismissReminder, cmdOpen, globalEditing, themeMenuOpen, mobileThemeOpen])
+  }, [app.reminder, app.dismissReminder, cmdOpen, globalEditing, shortcutsOpen, themeMenuOpen, mobileThemeOpen])
 
   const goWorkWithFilter = (f: WorkFilter): void => {
     setReportWorkFilter(null)
@@ -675,11 +696,14 @@ export default function App() {
         go={setPage}
         onEditWork={(w) => setGlobalEditing(w)}
         onOpenExcel={() => setGlobalExcelOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
       />
 
       <ExportExcelModal open={globalExcelOpen} app={app} onClose={() => setGlobalExcelOpen(false)} />
+
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       {globalEditing ? (
         <WorkEditor

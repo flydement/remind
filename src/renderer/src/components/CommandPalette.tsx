@@ -8,6 +8,7 @@ import {
   CornerDownLeft,
   FileSpreadsheet,
   HeartPulse,
+  Keyboard,
   LayoutDashboard,
   Moon,
   Palette,
@@ -45,6 +46,7 @@ export default function CommandPalette({
   go,
   onEditWork,
   onOpenExcel,
+  onOpenShortcuts,
   sidebarCollapsed,
   onToggleSidebar
 }: {
@@ -54,6 +56,7 @@ export default function CommandPalette({
   go: (p: PageId) => void
   onEditWork: (w: WorkItem) => void
   onOpenExcel: () => void
+  onOpenShortcuts?: () => void
   sidebarCollapsed?: boolean
   onToggleSidebar?: () => void
 }) {
@@ -176,6 +179,19 @@ export default function CommandPalette({
               hint: '批量重排期',
               icon: ClipboardList,
               run: () => app.postponeOverdue(1)
+            }
+          ]
+        : []),
+      ...(onOpenShortcuts
+        ? [
+            {
+              id: 'act-shortcuts',
+              group: '快捷操作',
+              title: '查看键盘快捷键与效率技巧',
+              hint: '按 ? 随时呼出',
+              searchExtra: '快捷键 键盘 帮助 技巧 拖拽 shortcuts',
+              icon: Keyboard,
+              run: () => onOpenShortcuts()
             }
           ]
         : []),
