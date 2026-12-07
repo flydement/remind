@@ -190,7 +190,7 @@ export function useAppState() {
   const activeCustomTheme = state.settings.activeCustomThemeId
     ? customThemes.find((c) => c.id === state.settings.activeCustomThemeId)
     : undefined
-  const theme: ThemeMode = normalizeTheme(activeCustomTheme ? activeCustomTheme.baseTheme : state.settings.theme)
+  const theme: ThemeMode = activeCustomTheme ? 'slate' : normalizeTheme(state.settings.theme)
   const customAppearance = activeCustomTheme?.appearance
 
   useEffect(() => {
@@ -331,7 +331,6 @@ export function useAppState() {
           ...s,
           settings: {
             ...s.settings,
-            theme: found.baseTheme,
             activeCustomThemeId: found.id,
             customAppearance: undefined
           }
@@ -342,18 +341,15 @@ export function useAppState() {
   )
 
   const saveCustomTheme = useCallback(
-    (payload: { id?: string; name: string; baseTheme: ThemeMode; appearance: CustomAppearance }): SavedCustomTheme | null => {
+    (payload: { id?: string; name: string; appearance: CustomAppearance }): SavedCustomTheme | null => {
       const cleaned = sanitizeCustomAppearance(payload.appearance)
-      const safeAppearance: CustomAppearance = cleaned ?? {
-        accentColor: THEME_OPTIONS.find((t) => t.id === payload.baseTheme)?.colors[2] ?? '#2563eb'
-      }
+      const safeAppearance: CustomAppearance = cleaned ?? { accentColor: '#2563eb' }
       const existingList = stateRef.current.settings.customThemes ?? []
       const cleanName = payload.name.trim().slice(0, 24) || `自定义主题 ${existingList.length + 1}`
       const isEdit = Boolean(payload.id && existingList.some((c) => c.id === payload.id))
       const saved: SavedCustomTheme = {
         id: isEdit ? payload.id! : createId('th'),
         name: cleanName,
-        baseTheme: normalizeTheme(payload.baseTheme),
         appearance: safeAppearance,
         createdAt: isEdit
           ? (existingList.find((c) => c.id === payload.id)?.createdAt ?? nowIso())
@@ -366,7 +362,6 @@ export function useAppState() {
           ...s,
           settings: {
             ...s.settings,
-            theme: saved.baseTheme,
             customThemes: nextList,
             activeCustomThemeId: saved.id,
             customAppearance: undefined
@@ -396,8 +391,7 @@ export function useAppState() {
           settings: {
             ...s.settings,
             customThemes: nextList,
-            activeCustomThemeId: wasActive ? undefined : s.settings.activeCustomThemeId,
-            theme: wasActive ? target.baseTheme : s.settings.theme
+            activeCustomThemeId: wasActive ? undefined : s.settings.activeCustomThemeId
           }
         }
       })

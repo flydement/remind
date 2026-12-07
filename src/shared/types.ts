@@ -250,7 +250,8 @@ export interface CustomAppearance {
 export interface SavedCustomTheme {
   id: string
   name: string
-  baseTheme: ThemeMode
+  /** @deprecated Kept optional for backward compatibility; custom themes now render independently. */
+  baseTheme?: ThemeMode
   appearance: CustomAppearance
   createdAt: string
 }

@@ -564,15 +564,13 @@ test('appearance: normalizes hex colors, sanitizes payloads, and builds wallpape
     {
       id: 'th_1',
       name: '  我的广晟金红  ',
-      baseTheme: 'guangsheng',
       appearance: { accentColor: '#E60012', bgOverlay: 0.35 }
     },
-    { id: 'th_1', name: '重复ID', baseTheme: 'slate', appearance: { accentColor: '#2563eb' } },
-    { id: 'th_bad', name: '', baseTheme: 'slate', appearance: { accentColor: '#2563eb' } }
+    { id: 'th_1', name: '重复ID', appearance: { accentColor: '#2563eb' } },
+    { id: 'th_bad', name: '', appearance: { accentColor: '#2563eb' } }
   ])
   assert.equal(savedThemes.length, 1)
   assert.equal(savedThemes[0].name, '我的广晟金红')
-  assert.equal(savedThemes[0].baseTheme, 'guangsheng')
   assert.equal(savedThemes[0].appearance.accentColor, '#e60012')
 })
 

@@ -1,4 +1,4 @@
-import { normalizeTheme, type CustomAppearance, type SavedCustomTheme, type ThemeMode } from './types'
+import type { CustomAppearance, SavedCustomTheme, ThemeMode } from './types'
 
 export const ACCENT_PRESETS = [
   { name: '广晟中国红', color: '#e60012' },
@@ -252,15 +252,14 @@ export const APPEARANCE_COMBOS: AppearanceCombo[] = [
   {
     id: 'starlight-neon',
     name: '深海星夜',
-    theme: 'dark',
     preview: 'linear-gradient(135deg, #0f172a 0%, #312e81 55%, #0284c7 100%)',
     accentColor: '#38bdf8',
     appearance: {
       accentColor: '#38bdf8',
-      bgColor: undefined,
-      sidebarColor: undefined,
+      bgColor: '#0b1120',
+      sidebarColor: '#0f1729',
       bgImage: BUILTIN_WALLPAPERS[4].url,
-      bgOverlay: 0.5,
+      bgOverlay: 0.48,
       bgBlur: 0,
       cardOpacity: 0.88
     }
@@ -296,6 +295,13 @@ export function darkenHex(hex: string, ratio = 0.16): string {
   const g = clamp(rgb.g * f)
   const b = clamp(rgb.b * f)
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`
+}
+
+export function isDarkHex(hex?: string): boolean {
+  const rgb = hex ? hexToRgb(hex) : null
+  if (!rgb) return false
+  const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255
+  return luminance < 0.45
 }
 
 export function rgbaFromHex(hex: string, alpha: number): string {
@@ -381,7 +387,6 @@ export function sanitizeSavedCustomThemes(raw: unknown): SavedCustomTheme[] {
     out.push({
       id,
       name,
-      baseTheme: normalizeTheme(src.baseTheme),
       appearance,
       createdAt:
         typeof src.createdAt === 'string' && src.createdAt.trim()
@@ -405,6 +410,14 @@ export const CUSTOM_APPEARANCE_CSS_KEYS = [
   '--sidebar-bg',
   '--card',
   '--card-subtle',
+  '--card-hover',
+  '--ink',
+  '--ink-soft',
+  '--ink-faint',
+  '--line',
+  '--line-strong',
+  '--input-bg',
+  '--report-bg',
   '--custom-bg-scrim',
   '--custom-bg-blur'
 ] as const
@@ -415,7 +428,8 @@ export function buildAppearanceCssVars(
 ): Record<string, string> {
   const vars: Record<string, string> = {}
   if (!custom) return vars
-  const isDark = theme === 'dark'
+  const bg = normalizeHexColor(custom.bgColor)
+  const isDark = bg ? isDarkHex(bg) : theme === 'dark'
 
   const accent = normalizeHexColor(custom.accentColor)
   if (accent) {
@@ -430,14 +444,27 @@ export function buildAppearanceCssVars(
     vars['--btn-shadow'] = `0 2px 8px ${rgbaFromHex(accent, 0.26)}`
   }
 
-  const bg = normalizeHexColor(custom.bgColor)
   if (bg) {
     vars['--bg'] = bg
+    if (isDark) {
+      vars['--card'] = '#131c2e'
+      vars['--card-subtle'] = '#182338'
+      vars['--card-hover'] = '#1c2840'
+      vars['--ink'] = '#e2e8f0'
+      vars['--ink-soft'] = '#94a3b8'
+      vars['--ink-faint'] = '#64748b'
+      vars['--line'] = 'rgba(148, 163, 184, 0.16)'
+      vars['--line-strong'] = 'rgba(148, 163, 184, 0.28)'
+      vars['--input-bg'] = '#0f172a'
+      vars['--report-bg'] = '#0f172a'
+    }
   }
 
   const sidebar = normalizeHexColor(custom.sidebarColor)
   if (sidebar) {
     vars['--sidebar-bg'] = `linear-gradient(180deg, ${sidebar} 0%, ${darkenHex(sidebar, 0.05)} 100%)`
+  } else if (bg && isDark) {
+    vars['--sidebar-bg'] = 'linear-gradient(180deg, #0f1729 0%, #0b1120 100%)'
   }
 
   if (custom.bgImage && isSafeImageSrc(custom.bgImage)) {

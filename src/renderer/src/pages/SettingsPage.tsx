@@ -17,11 +17,12 @@ import {
   Upload,
   X
 } from 'lucide-react'
-import { THEME_OPTIONS, type CustomAppearance, type SavedCustomTheme, type ThemeMode } from '@shared/types'
+import { THEME_OPTIONS, type CustomAppearance, type SavedCustomTheme } from '@shared/types'
 import {
   ACCENT_PRESETS,
   APPEARANCE_COMBOS,
   BUILTIN_WALLPAPERS,
+  isDarkHex,
   isSafeImageSrc
 } from '@shared/appearance'
 import { toLocalDate } from '@shared/time'
@@ -52,7 +53,6 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
   const [studioOpen, setStudioOpen] = useState(false)
   const [editingCustomId, setEditingCustomId] = useState<string | null>(null)
   const [draftName, setDraftName] = useState('')
-  const [draftBaseTheme, setDraftBaseTheme] = useState<ThemeMode>(app.theme)
   const [draftAppearance, setDraftAppearance] = useState<CustomAppearance>({})
   const [bgUrlInput, setBgUrlInput] = useState('')
   const [logoUrlInput, setLogoUrlInput] = useState('')
@@ -60,26 +60,14 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
   const bgFileRef = useRef<HTMLInputElement | null>(null)
   const logoFileRef = useRef<HTMLInputElement | null>(null)
 
-  const draftBaseObj = THEME_OPTIONS.find((t) => t.id === draftBaseTheme) ?? THEME_OPTIONS[0]
-  const draftDefaultSidebarHex = DEFAULT_SIDEBAR_COLOR[draftBaseTheme] ?? '#eef2f7'
-  const draftPreviewLogo = draftAppearance.logoImage || getThemeLogo(draftBaseTheme)
-  const draftPreviewBrandName =
-    draftAppearance.brandName || (draftBaseTheme === 'guangsheng' ? '广晟工作助手' : '小猫工作助手')
-  const draftPreviewBrandSub =
-    draftAppearance.brandSubtitle ||
-    (draftBaseTheme === 'guangsheng'
-      ? 'FAITH 理念 · 广聚英才 晟启未来'
-      : draftBaseTheme === 'pinkcat'
-        ? '粉萌喵喵 · 治愈陪伴中'
-        : '日程追踪与效率中枢')
+  const draftPreviewLogo = draftAppearance.logoImage || getThemeLogo('slate')
+  const draftPreviewBrandName = draftAppearance.brandName || '小猫工作助手'
+  const draftPreviewBrandSub = draftAppearance.brandSubtitle || '日程追踪与效率中枢'
 
   const openNewThemeStudio = (): void => {
     setEditingCustomId(null)
     setDraftName(`我的主题 ${customThemes.length + 1}`)
-    setDraftBaseTheme(app.theme)
-    setDraftAppearance({
-      accentColor: (THEME_OPTIONS.find((t) => t.id === app.theme) ?? THEME_OPTIONS[0]).colors[2]
-    })
+    setDraftAppearance({ accentColor: '#2563eb' })
     setBgUrlInput('')
     setLogoUrlInput('')
     setAppearMsg(null)
@@ -89,7 +77,6 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
   const openEditThemeStudio = (ct: SavedCustomTheme): void => {
     setEditingCustomId(ct.id)
     setDraftName(ct.name)
-    setDraftBaseTheme(ct.baseTheme)
     setDraftAppearance({ ...ct.appearance })
     setBgUrlInput('')
     setLogoUrlInput('')
@@ -118,7 +105,6 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
     const saved = app.saveCustomTheme({
       id: asNew ? undefined : (editingCustomId ?? undefined),
       name: cleanName,
-      baseTheme: draftBaseTheme,
       appearance: draftAppearance
     })
     if (saved) {
@@ -206,9 +192,8 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
     setAppearMsg({ ok: true, text: '自定义 Logo 链接已载入草稿，点击保存后生效。' })
   }
 
-  const currentOverlay = Math.round(
-    (draftAppearance.bgOverlay ?? (draftBaseTheme === 'dark' ? 0.56 : 0.42)) * 100
-  )
+  const draftIsDark = isDarkHex(draftAppearance.bgColor)
+  const currentOverlay = Math.round((draftAppearance.bgOverlay ?? (draftIsDark ? 0.56 : 0.42)) * 100)
   const currentBlur = draftAppearance.bgBlur ?? 0
   const currentCardOpacity = Math.round((draftAppearance.cardOpacity ?? 0.88) * 100)
 
@@ -330,12 +315,11 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
 
           {customThemes.map((ct) => {
             const active = activeCustomId === ct.id
-            const baseObj = THEME_OPTIONS.find((t) => t.id === ct.baseTheme) ?? THEME_OPTIONS[0]
-            const accent = ct.appearance.accentColor ?? baseObj.colors[2]
-            const bgColor = ct.appearance.bgColor ?? baseObj.colors[0]
-            const sideColor = ct.appearance.sidebarColor ?? (DEFAULT_SIDEBAR_COLOR[ct.baseTheme] ?? baseObj.colors[1])
-            const logo = ct.appearance.logoImage || getThemeLogo(ct.baseTheme)
-            const isDark = ct.baseTheme === 'dark'
+            const accent = ct.appearance.accentColor ?? '#2563eb'
+            const bgColor = ct.appearance.bgColor ?? '#f4f6f9'
+            const sideColor = ct.appearance.sidebarColor ?? (isDarkHex(bgColor) ? '#0f1729' : '#eef2f7')
+            const logo = ct.appearance.logoImage || getThemeLogo('slate')
+            const isDark = isDarkHex(bgColor)
             return (
               <div
                 key={ct.id}
@@ -420,7 +404,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                   </div>
                 </div>
                 <div className="muted" style={{ lineHeight: 1.45 }}>
-                  基于「{baseObj.name}」· {ct.appearance.bgImage ? '含自定义壁纸' : '纯色定制'}
+                  主色 {accent.toUpperCase()} · {ct.appearance.bgImage ? '含自定义壁纸' : '纯色定制'}
                   {ct.appearance.brandName ? ` · ${ct.appearance.brandName}` : ''}
                 </div>
               </div>
@@ -455,29 +439,14 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
               </button>
             </div>
 
-            <div className="form-grid" style={{ marginBottom: 12 }}>
-              <div className="field">
-                <label>自定义主题名称</label>
-                <input
-                  value={draftName}
-                  maxLength={24}
-                  placeholder="例如：我的广晟金红 / 极光护眼"
-                  onChange={(e) => setDraftName(e.target.value)}
-                />
-              </div>
-              <div className="field">
-                <label>基础风格基底（决定排版与明暗）</label>
-                <select
-                  value={draftBaseTheme}
-                  onChange={(e) => setDraftBaseTheme(e.target.value as ThemeMode)}
-                >
-                  {THEME_OPTIONS.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}（{t.badge}）
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="field" style={{ marginBottom: 12 }}>
+              <label>自定义主题名称</label>
+              <input
+                value={draftName}
+                maxLength={24}
+                placeholder="例如：我的广晟金红 / 极光护眼"
+                onChange={(e) => setDraftName(e.target.value)}
+              />
             </div>
 
             <div className="combo-presets-row">
@@ -494,7 +463,6 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                     type="button"
                     className={`combo-pill ${active ? 'active' : ''}`}
                     onClick={() => {
-                      if (combo.theme) setDraftBaseTheme(combo.theme)
                       setDraftAppearance({ ...combo.appearance })
                       if (!editingCustomId) setDraftName(`${combo.name}·定制`)
                       setAppearMsg({ ok: true, text: `已填充灵感方案「${combo.name}」，可继续微调后保存。` })
@@ -520,17 +488,17 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                       重置
                     </button>
                   ) : (
-                    <span className="muted">跟随基底</span>
+                    <span className="muted">默认蓝</span>
                   )}
                 </div>
                 <div className="color-picker-line">
                   <label className="color-swatch-input" title="自由选择主强调色">
                     <input
                       type="color"
-                      value={draftAppearance.accentColor ?? draftBaseObj.colors[2]}
+                      value={draftAppearance.accentColor ?? '#2563eb'}
                       onChange={(e) => patchDraft({ accentColor: e.target.value })}
                     />
-                    <span style={{ background: draftAppearance.accentColor ?? draftBaseObj.colors[2] }} />
+                    <span style={{ background: draftAppearance.accentColor ?? '#2563eb' }} />
                   </label>
                   <div className="accent-dots">
                     {ACCENT_PRESETS.map((p) => (
@@ -559,20 +527,20 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                       重置
                     </button>
                   ) : (
-                    <span className="muted">跟随基底</span>
+                    <span className="muted">默认浅灰</span>
                   )}
                 </div>
                 <div className="color-picker-line">
-                  <label className="color-swatch-input" title="选择页面主区域背景底色">
+                  <label className="color-swatch-input" title="选择页面主区域背景底色（深色将自动切换浅色文字）">
                     <input
                       type="color"
-                      value={draftAppearance.bgColor ?? draftBaseObj.colors[0]}
+                      value={draftAppearance.bgColor ?? '#f4f6f9'}
                       onChange={(e) => patchDraft({ bgColor: e.target.value })}
                     />
-                    <span style={{ background: draftAppearance.bgColor ?? draftBaseObj.colors[0] }} />
+                    <span style={{ background: draftAppearance.bgColor ?? '#f4f6f9' }} />
                   </label>
                   <span className="color-hex-code">
-                    {(draftAppearance.bgColor ?? draftBaseObj.colors[0]).toUpperCase()}
+                    {(draftAppearance.bgColor ?? '#f4f6f9').toUpperCase()}
                   </span>
                 </div>
               </div>
@@ -589,20 +557,20 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                       重置
                     </button>
                   ) : (
-                    <span className="muted">跟随基底</span>
+                    <span className="muted">默认侧栏</span>
                   )}
                 </div>
                 <div className="color-picker-line">
                   <label className="color-swatch-input" title="选择左侧菜单栏背景色">
                     <input
                       type="color"
-                      value={draftAppearance.sidebarColor ?? draftDefaultSidebarHex}
+                      value={draftAppearance.sidebarColor ?? '#eef2f7'}
                       onChange={(e) => patchDraft({ sidebarColor: e.target.value })}
                     />
-                    <span style={{ background: draftAppearance.sidebarColor ?? draftDefaultSidebarHex }} />
+                    <span style={{ background: draftAppearance.sidebarColor ?? '#eef2f7' }} />
                   </label>
                   <span className="color-hex-code">
-                    {(draftAppearance.sidebarColor ?? draftDefaultSidebarHex).toUpperCase()}
+                    {(draftAppearance.sidebarColor ?? '#eef2f7').toUpperCase()}
                   </span>
                 </div>
               </div>

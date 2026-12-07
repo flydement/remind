@@ -484,8 +484,6 @@ export default function App() {
                 })}
                 {app.customThemes.map((ct) => {
                   const isActive = app.activeCustomThemeId === ct.id
-                  const baseAccent =
-                    THEME_OPTIONS.find((t) => t.id === ct.baseTheme)?.colors[2] ?? '#2563eb'
                   return (
                     <button
                       key={ct.id}
@@ -496,7 +494,7 @@ export default function App() {
                         setThemeMenuOpen(false)
                       }}
                     >
-                      <i style={{ background: ct.appearance.accentColor ?? baseAccent }} />
+                      <i style={{ background: ct.appearance.accentColor ?? '#2563eb' }} />
                       <span>{ct.name}</span>
                       {isActive ? <Check size={13} color="var(--primary)" /> : <em>自定义</em>}
                     </button>
@@ -618,8 +616,6 @@ export default function App() {
                 })}
                 {app.customThemes.map((ct) => {
                   const isActive = app.activeCustomThemeId === ct.id
-                  const baseAccent =
-                    THEME_OPTIONS.find((t) => t.id === ct.baseTheme)?.colors[2] ?? '#2563eb'
                   return (
                     <button
                       key={ct.id}
@@ -630,7 +626,7 @@ export default function App() {
                         setMobileThemeOpen(false)
                       }}
                     >
-                      <i style={{ background: ct.appearance.accentColor ?? baseAccent }} />
+                      <i style={{ background: ct.appearance.accentColor ?? '#2563eb' }} />
                       <span>{ct.name}</span>
                       <em>自定义</em>
                       {isActive ? <Check size={12} color="var(--primary)" /> : null}
