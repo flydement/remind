@@ -19,6 +19,7 @@ import type { HealthReminder, PageId, WorkItem } from '@shared/types'
 import { createId } from '@shared/ids'
 import { formatDateCn, formatDateTimeCn, inWorkHours, isSameDay, nowIso } from '@shared/time'
 import pinkCatBanner from '../assets/pink-cat-banner.svg'
+import guangshengMascot from '../assets/guangsheng-mascot.png'
 import PageHead from '../components/PageHead'
 import QuickComposer from '../components/QuickComposer'
 import type { useAppState } from '../state'
@@ -231,6 +232,63 @@ export default function TodayPage({
           </>
         }
       />
+
+      {app.theme === 'guangsheng' ? (
+        <div className="card guangsheng-hero-card">
+          <div className="guangsheng-hero-copy">
+            <div className="guangsheng-hero-top">
+              <span className="guangsheng-kicker">广晟风华工作台</span>
+              <span className="guangsheng-kicker-green">FAITH 经营理念</span>
+            </div>
+            <h3>心怀美好梦想，敢干敢拼敢创 · 实业强国重器</h3>
+            <p className="muted" style={{ margin: 0, lineHeight: 1.55 }}>
+              {app.stats.dueToday > 0
+                ? `今日有 ${app.stats.dueToday} 项到期事项待闭环，${activeHealthCount} 项健康节律全程护航。大晟与你并肩，行胜于言、追求卓越！`
+                : `当前有 ${app.stats.open} 项待办事项与 ${activeHealthCount} 项健康节律运行中，聚焦主业、稳步推进每一项交付。`}
+            </p>
+            <div className="guangsheng-faith-pills" aria-label="FAITH 行为导向">
+              <span className="guangsheng-faith-pill">
+                <b>F</b>聚焦主业
+              </span>
+              <span className="guangsheng-faith-pill is-gold">
+                <b>A</b>行胜于言
+              </span>
+              <span className="guangsheng-faith-pill">
+                <b>I</b>创新制胜
+              </span>
+              <span className="guangsheng-faith-pill is-green">
+                <b>T</b>技术自强
+              </span>
+              <span className="guangsheng-faith-pill is-green">
+                <b>H</b>以人为本
+              </span>
+            </div>
+            <div className="guangsheng-hero-actions">
+              <button
+                className="btn small"
+                onClick={() => {
+                  if (!app.focusTimer.active) app.startFocus()
+                }}
+              >
+                {app.focusTimer.active ? '番茄专注运行中' : `开启 ${app.defaultFocusMinutes}m 专注`}
+              </button>
+              <button className="btn ghost small" onClick={() => go('health')}>
+                查看健康节律
+              </button>
+              <button className="btn ghost small" onClick={() => go('quotes')}>
+                翻阅每日寄语
+              </button>
+            </div>
+          </div>
+          <div className="guangsheng-hero-visual">
+            <img
+              className="guangsheng-hero-mascot"
+              src={guangshengMascot}
+              alt="广晟控股官方 IP 大晟形象（手持 FAITH 如意金箍棒）"
+            />
+          </div>
+        </div>
+      ) : null}
 
       {app.theme === 'pinkcat' ? (
         <div className="card pinkcat-hero-card">

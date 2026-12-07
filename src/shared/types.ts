@@ -9,7 +9,16 @@ export type RepeatRule = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'
 export type QuoteKind = 'motivation' | 'riddle' | 'joke'
 export type ReportKind = 'weekly' | 'monthly'
 export type ReportStyle = 'executive' | 'concise' | 'warm'
-export type ThemeMode = 'slate' | 'eyecare' | 'minimal' | 'cute' | 'pinkcat' | 'cartoon' | 'paper' | 'dark'
+export type ThemeMode =
+  | 'slate'
+  | 'guangsheng'
+  | 'eyecare'
+  | 'minimal'
+  | 'cute'
+  | 'pinkcat'
+  | 'cartoon'
+  | 'paper'
+  | 'dark'
 export type PageId = 'today' | 'work' | 'reports' | 'quotes' | 'health' | 'settings'
 
 export interface ThemeOption {
@@ -33,6 +42,16 @@ export const THEME_OPTIONS: ThemeOption[] = [
     colors: ['#f4f6f9', '#0f172a', '#2563eb'],
     windowBg: '#F4F6F9',
     metaColor: '#0f172a'
+  },
+  {
+    id: 'guangsheng',
+    name: '广晟风华',
+    badge: '广晟',
+    desc: '中国红配国际绿双主色，融合大晟 IP 与 FAITH 经营理念，庄重大气兼具智造活力',
+    hint: '中国红 · 国际绿',
+    colors: ['#f9f7f6', '#00a651', '#e60012'],
+    windowBg: '#F9F7F6',
+    metaColor: '#e60012'
   },
   {
     id: 'eyecare',

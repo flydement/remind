@@ -1,13 +1,13 @@
 import type { CustomAppearance, ThemeMode } from './types'
 
 export const ACCENT_PRESETS = [
+  { name: '广晟中国红', color: '#e60012' },
+  { name: '广晟国际绿', color: '#00a651' },
+  { name: '大圣金', color: '#f5b82e' },
+  { name: '暖橙活力', color: '#f2792a' },
   { name: '商务蓝', color: '#2563eb' },
   { name: '极光紫', color: '#7c3aed' },
   { name: '草莓粉', color: '#ec4899' },
-  { name: '绯樱红', color: '#e11d48' },
-  { name: '落日橙', color: '#ea580c' },
-  { name: '青竹绿', color: '#059669' },
-  { name: '海盐青', color: '#0d9488' },
   { name: '石墨灰', color: '#334155' }
 ] as const
 
@@ -16,6 +16,48 @@ function svgToDataUri(svg: string): string {
 }
 
 export const BUILTIN_WALLPAPERS = [
+  {
+    id: 'guangsheng-faith',
+    name: '广晟风华',
+    preview: 'linear-gradient(135deg, #fff5f5 0%, #ffffff 48%, #ecfdf5 100%)',
+    url: svgToDataUri(`
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff6f6"/>
+            <stop offset="50%" stop-color="#ffffff"/>
+            <stop offset="100%" stop-color="#f0fdf4"/>
+          </linearGradient>
+          <radialGradient id="gs1" cx="16%" cy="18%" r="48%">
+            <stop offset="0%" stop-color="#e60012" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="#e60012" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="gs2" cx="86%" cy="22%" r="46%">
+            <stop offset="0%" stop-color="#00a651" stop-opacity="0.16"/>
+            <stop offset="100%" stop-color="#00a651" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="gs3" cx="72%" cy="82%" r="44%">
+            <stop offset="0%" stop-color="#f5b82e" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="#f5b82e" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1200" height="800" fill="url(#g)"/>
+        <rect width="1200" height="800" fill="url(#gs1)"/>
+        <rect width="1200" height="800" fill="url(#gs2)"/>
+        <rect width="1200" height="800" fill="url(#gs3)"/>
+        <g stroke="#e60012" stroke-opacity="0.10" stroke-width="1.2" fill="none">
+          <path d="M90 120 L280 70 L420 210 L210 290 Z"/>
+          <path d="M280 70 L210 290"/>
+          <path d="M920 560 L1110 470 L1050 710 Z"/>
+        </g>
+        <g stroke="#00a651" stroke-opacity="0.12" stroke-width="1.4" fill="none">
+          <path d="M780 90 C880 120 960 190 1120 110"/>
+          <path d="M810 130 C910 160 990 230 1150 150"/>
+          <path d="M840 170 C940 200 1020 270 1180 190"/>
+        </g>
+      </svg>
+    `)
+  },
   {
     id: 'aurora-mist',
     name: '晨雾微光',
@@ -144,6 +186,22 @@ export interface AppearanceCombo {
 
 export const APPEARANCE_COMBOS: AppearanceCombo[] = [
   {
+    id: 'guangsheng-red-green',
+    name: '广晟红绿',
+    theme: 'guangsheng',
+    preview: 'linear-gradient(135deg, #e60012 0%, #f5b82e 52%, #00a651 100%)',
+    accentColor: '#e60012',
+    appearance: {
+      accentColor: '#e60012',
+      bgColor: undefined,
+      sidebarColor: undefined,
+      bgImage: BUILTIN_WALLPAPERS[0].url,
+      bgOverlay: 0.45,
+      bgBlur: 0,
+      cardOpacity: 0.94
+    }
+  },
+  {
     id: 'aurora-glass',
     name: '极光玻璃',
     theme: 'slate',
@@ -153,7 +211,7 @@ export const APPEARANCE_COMBOS: AppearanceCombo[] = [
       accentColor: '#7c3aed',
       bgColor: undefined,
       sidebarColor: undefined,
-      bgImage: BUILTIN_WALLPAPERS[0].url,
+      bgImage: BUILTIN_WALLPAPERS[1].url,
       bgOverlay: 0.58,
       bgBlur: 2,
       cardOpacity: 0.9
@@ -169,7 +227,7 @@ export const APPEARANCE_COMBOS: AppearanceCombo[] = [
       accentColor: '#ec4899',
       bgColor: undefined,
       sidebarColor: undefined,
-      bgImage: BUILTIN_WALLPAPERS[1].url,
+      bgImage: BUILTIN_WALLPAPERS[2].url,
       bgOverlay: 0.54,
       bgBlur: 0,
       cardOpacity: 0.92
@@ -185,7 +243,7 @@ export const APPEARANCE_COMBOS: AppearanceCombo[] = [
       accentColor: '#059669',
       bgColor: undefined,
       sidebarColor: undefined,
-      bgImage: BUILTIN_WALLPAPERS[2].url,
+      bgImage: BUILTIN_WALLPAPERS[3].url,
       bgOverlay: 0.6,
       bgBlur: 0,
       cardOpacity: 0.92
@@ -201,7 +259,7 @@ export const APPEARANCE_COMBOS: AppearanceCombo[] = [
       accentColor: '#38bdf8',
       bgColor: undefined,
       sidebarColor: undefined,
-      bgImage: BUILTIN_WALLPAPERS[3].url,
+      bgImage: BUILTIN_WALLPAPERS[4].url,
       bgOverlay: 0.5,
       bgBlur: 0,
       cardOpacity: 0.88

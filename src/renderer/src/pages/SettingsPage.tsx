@@ -25,12 +25,14 @@ import {
 import { toLocalDate } from '@shared/time'
 import logoSvg from '../assets/logo.svg'
 import pinkCatAvatar from '../assets/pink-cat-avatar.svg'
+import guangshengLogo from '../assets/guangsheng-logo.png'
 import PageHead from '../components/PageHead'
 import type { useAppState } from '../state'
 import { processUploadedLogo, processUploadedWallpaper } from '../utils/imageUpload'
 
 const DEFAULT_SIDEBAR_COLOR: Record<string, string> = {
   slate: '#eef2f7',
+  guangsheng: '#ffffff',
   eyecare: '#dae8dc',
   minimal: '#eceef0',
   cute: '#ffecf3',
@@ -46,10 +48,16 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
   const activeThemeObj = THEME_OPTIONS.find((t) => t.id === app.theme) ?? THEME_OPTIONS[0]
   const defaultSidebarHex = DEFAULT_SIDEBAR_COLOR[app.theme] ?? '#eef2f7'
   const isCustomized = hasCustomAppearance(custom)
-  const previewLogo = custom?.logoImage || (app.theme === 'pinkcat' ? pinkCatAvatar : logoSvg)
-  const previewBrandName = custom?.brandName || '小猫工作助手'
+  const previewLogo =
+    custom?.logoImage || (app.theme === 'guangsheng' ? guangshengLogo : app.theme === 'pinkcat' ? pinkCatAvatar : logoSvg)
+  const previewBrandName = custom?.brandName || (app.theme === 'guangsheng' ? '广晟工作助手' : '小猫工作助手')
   const previewBrandSub =
-    custom?.brandSubtitle || (app.theme === 'pinkcat' ? '粉萌喵喵 · 治愈陪伴中' : '日程追踪与效率中枢')
+    custom?.brandSubtitle ||
+    (app.theme === 'guangsheng'
+      ? 'FAITH 理念 · 广聚英才 晟启未来'
+      : app.theme === 'pinkcat'
+        ? '粉萌喵喵 · 治愈陪伴中'
+        : '日程追踪与效率中枢')
 
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [appearMsg, setAppearMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -151,15 +159,18 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
             const active = app.theme === t.id
             const isDark = t.id === 'dark'
             const isPinkCat = t.id === 'pinkcat'
+            const isGuangsheng = t.id === 'guangsheng'
             const cardSurface = isDark ? '#131c2e' : t.id === 'eyecare' ? '#f2f7f1' : '#ffffff'
             const stroke =
               t.id === 'cartoon'
                 ? '1.5px solid #1e293b'
-                : isPinkCat
-                  ? '1.5px solid #f08cb6'
-                  : isDark
-                    ? '1px solid rgba(148,163,184,0.22)'
-                    : '1px solid rgba(15,23,42,0.1)'
+                : isGuangsheng
+                  ? '1.5px solid rgba(230,0,18,0.34)'
+                  : isPinkCat
+                    ? '1.5px solid #f08cb6'
+                    : isDark
+                      ? '1px solid rgba(148,163,184,0.22)'
+                      : '1px solid rgba(15,23,42,0.1)'
             return (
               <button
                 key={t.id}
@@ -174,7 +185,12 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                 >
                   <div
                     className="theme-mini-side"
-                    style={{ background: t.colors[1], opacity: isDark || isPinkCat ? 0.95 : 0.35 }}
+                    style={{
+                      background: isGuangsheng
+                        ? 'linear-gradient(180deg, #e60012 0%, #f5b82e 55%, #00a651 100%)'
+                        : t.colors[1],
+                      opacity: isDark || isPinkCat || isGuangsheng ? 0.95 : 0.35
+                    }}
                   />
                   <div className="theme-mini-body">
                     <div
@@ -184,12 +200,16 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                         border:
                           t.id === 'cartoon'
                             ? '1.5px solid #1e293b'
-                            : isPinkCat
-                              ? '1.5px solid #f5a9c9'
-                              : undefined
+                            : isGuangsheng
+                              ? '1.2px solid rgba(230,0,18,0.25)'
+                              : isPinkCat
+                                ? '1.5px solid #f5a9c9'
+                                : undefined
                       }}
                     >
-                      {isPinkCat ? (
+                      {isGuangsheng ? (
+                        <img className="theme-mini-brand" src={guangshengLogo} alt="" />
+                      ) : isPinkCat ? (
                         <img className="theme-mini-cat" src={pinkCatAvatar} alt="" />
                       ) : (
                         <span className="theme-mini-pill" style={{ background: t.colors[2] }} />
@@ -199,9 +219,11 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                         style={{
                           background: isDark
                             ? 'rgba(226,232,240,0.45)'
-                            : isPinkCat
-                              ? 'rgba(240,78,136,0.32)'
-                              : 'rgba(15,23,42,0.22)'
+                            : isGuangsheng
+                              ? 'linear-gradient(90deg, rgba(230,0,18,0.45), rgba(0,166,81,0.45))'
+                              : isPinkCat
+                                ? 'rgba(240,78,136,0.32)'
+                                : 'rgba(15,23,42,0.22)'
                         }}
                       />
                     </div>

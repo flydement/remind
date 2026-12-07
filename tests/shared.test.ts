@@ -443,9 +443,9 @@ test('excel: groups completed & planned tasks into 重点/一般 and generates v
   assert.equal(filename, '研发部-2026年11月工作完成情况及12月工作计划.xlsx')
 })
 
-test('themes: exposes 8 curated themes including eyecare, minimal, cute, pinkcat, and cartoon with safe fallback', () => {
+test('themes: exposes 9 curated themes including guangsheng, eyecare, minimal, cute, pinkcat, and cartoon with safe fallback', () => {
   const ids = THEME_OPTIONS.map((t) => t.id)
-  assert.deepEqual(ids, ['slate', 'eyecare', 'minimal', 'cute', 'pinkcat', 'cartoon', 'paper', 'dark'])
+  assert.deepEqual(ids, ['slate', 'guangsheng', 'eyecare', 'minimal', 'cute', 'pinkcat', 'cartoon', 'paper', 'dark'])
   for (const id of ids) {
     assert.equal(normalizeTheme(id), id)
   }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  Award,
   Bell,
   BellOff,
   BellRing,
@@ -36,6 +37,8 @@ import logoSvg from './assets/logo.svg'
 import pinkCatAvatar from './assets/pink-cat-avatar.svg'
 import pinkCatPeeker from './assets/pink-cat-peeker.svg'
 import pinkCatCorner from './assets/pink-cat-corner.svg'
+import guangshengLogo from './assets/guangsheng-logo.png'
+import guangshengPeeker from './assets/guangsheng-peeker.png'
 import CommandPalette from './components/CommandPalette'
 import ExportExcelModal from './components/ExportExcelModal'
 import ShortcutsModal from './components/ShortcutsModal'
@@ -62,6 +65,7 @@ const THEME_NAME: Record<ThemeMode, string> = Object.fromEntries(
 
 const THEME_ICON: Record<ThemeMode, typeof Sun> = {
   slate: Sun,
+  guangsheng: Award,
   eyecare: Eye,
   minimal: Minimize2,
   cute: Heart,
@@ -226,9 +230,16 @@ export default function App() {
       : 0
 
   const custom = app.customAppearance
-  const brandName = custom?.brandName || '小猫工作助手'
   const isPinkCat = app.theme === 'pinkcat'
-  const brandSubtitle = custom?.brandSubtitle || (isPinkCat ? '粉萌喵喵 · 治愈陪伴中' : '日程追踪与效率中枢')
+  const isGuangsheng = app.theme === 'guangsheng'
+  const brandName = custom?.brandName || (isGuangsheng ? '广晟工作助手' : '小猫工作助手')
+  const brandSubtitle =
+    custom?.brandSubtitle ||
+    (isGuangsheng
+      ? 'FAITH 理念 · 广聚英才 晟启未来'
+      : isPinkCat
+        ? '粉萌喵喵 · 治愈陪伴中'
+        : '日程追踪与效率中枢')
 
   useEffect(() => {
     if (app.focusTimer.active) {
@@ -254,7 +265,7 @@ export default function App() {
 
   const focusPresets = Array.from(new Set([15, app.defaultFocusMinutes, 45])).sort((a, b) => a - b)
   const ThemeIcon = THEME_ICON[app.theme] ?? Sun
-  const activeLogo = custom?.logoImage || (isPinkCat ? pinkCatAvatar : logoSvg)
+  const activeLogo = custom?.logoImage || (isGuangsheng ? guangshengLogo : isPinkCat ? pinkCatAvatar : logoSvg)
   const pinkCatMood = app.focusTimer.active
     ? app.focusTimer.mode === 'focus'
       ? '专注中，喵喵陪你冲刺~'
@@ -264,6 +275,15 @@ export default function App() {
       : app.stats.open === 0 && totalTasks > 0
         ? '任务全清空，奖励小鱼干！'
         : '今天也要元气满满喵~'
+  const guangshengMood = app.focusTimer.active
+    ? app.focusTimer.mode === 'focus'
+      ? '聚焦主业，大晟陪你冲刺！'
+      : '张弛有度，蓄力再出发！'
+    : app.stats.overdue > 0
+      ? `行胜于言，先攻克 ${app.stats.overdue} 项逾期！`
+      : app.stats.open === 0 && totalTasks > 0
+        ? '追求卓越，今日任务已全清！'
+        : '敢干敢拼敢创，高效推进！'
 
   const activeThemeObj = THEME_OPTIONS.find((t) => t.id === app.theme) ?? THEME_OPTIONS[0]
 
@@ -278,7 +298,13 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <img
-            className={`brand-mark ${isPinkCat && !custom?.logoImage ? 'pinkcat-brand-mark' : ''}`}
+            className={`brand-mark ${
+              isGuangsheng && !custom?.logoImage
+                ? 'guangsheng-brand-mark'
+                : isPinkCat && !custom?.logoImage
+                  ? 'pinkcat-brand-mark'
+                  : ''
+            }`}
             src={activeLogo}
             alt={brandName}
             onClick={() => setPage('today')}
@@ -334,8 +360,21 @@ export default function App() {
           })}
         </nav>
 
-        <div className={isPinkCat ? 'focus-shell pinkcat-focus-shell' : 'focus-shell'}>
-          {isPinkCat ? (
+        <div
+          className={
+            isGuangsheng
+              ? 'focus-shell guangsheng-focus-shell'
+              : isPinkCat
+                ? 'focus-shell pinkcat-focus-shell'
+                : 'focus-shell'
+          }
+        >
+          {isGuangsheng ? (
+            <div className="guangsheng-peeker-wrap" aria-hidden="true">
+              <span className="guangsheng-speech">{guangshengMood}</span>
+              <img className="guangsheng-peeker-img" src={guangshengPeeker} alt="" />
+            </div>
+          ) : isPinkCat ? (
             <div className="pinkcat-peeker-wrap" aria-hidden="true">
               <span className="pinkcat-speech">{pinkCatMood}</span>
               <img className="pinkcat-peeker-img" src={pinkCatPeeker} alt="" />
@@ -590,7 +629,14 @@ export default function App() {
           {page === 'quotes' && <QuotesPage app={app} />}
           {page === 'health' && <HealthPage app={app} />}
           {page === 'settings' && <SettingsPage app={app} />}
-          {isPinkCat ? (
+          {isGuangsheng ? (
+            <div className="guangsheng-footer-companion" aria-hidden="true">
+              <img className="guangsheng-footer-logo" src={guangshengLogo} alt="" />
+              <span>
+                <b>广晟控股</b> · <em>FAITH 经营理念</em> · 广聚天下英才，晟启美好未来
+              </span>
+            </div>
+          ) : isPinkCat ? (
             <div className="pinkcat-footer-companion" aria-hidden="true">
               <img className="pinkcat-corner-art" src={pinkCatCorner} alt="" />
               <span>喵喵一直在角落为你加油，记得按时喝水、保护眼睛哦～</span>
