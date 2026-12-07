@@ -8,18 +8,20 @@ import {
   Keyboard,
   Link2,
   Palette,
-  RotateCcw,
+  Pencil,
+  Plus,
+  Save,
   SlidersHorizontal,
   Sparkles,
   Trash2,
-  Upload
+  Upload,
+  X
 } from 'lucide-react'
-import { THEME_OPTIONS } from '@shared/types'
+import { THEME_OPTIONS, type CustomAppearance, type SavedCustomTheme, type ThemeMode } from '@shared/types'
 import {
   ACCENT_PRESETS,
   APPEARANCE_COMBOS,
   BUILTIN_WALLPAPERS,
-  hasCustomAppearance,
   isSafeImageSrc
 } from '@shared/appearance'
 import { toLocalDate } from '@shared/time'
@@ -42,27 +44,95 @@ const DEFAULT_SIDEBAR_COLOR: Record<string, string> = {
 
 export default function SettingsPage({ app }: { app: ReturnType<typeof useAppState> }) {
   const s = app.state.settings
-  const custom = app.customAppearance
-  const activeThemeObj = THEME_OPTIONS.find((t) => t.id === app.theme) ?? THEME_OPTIONS[0]
-  const defaultSidebarHex = DEFAULT_SIDEBAR_COLOR[app.theme] ?? '#eef2f7'
-  const isCustomized = hasCustomAppearance(custom)
-  const previewLogo = custom?.logoImage || getThemeLogo(app.theme)
-  const previewBrandName = custom?.brandName || (app.theme === 'guangsheng' ? '广晟工作助手' : '小猫工作助手')
-  const previewBrandSub =
-    custom?.brandSubtitle ||
-    (app.theme === 'guangsheng'
-      ? 'FAITH 理念 · 广聚英才 晟启未来'
-      : app.theme === 'pinkcat'
-        ? '粉萌喵喵 · 治愈陪伴中'
-        : '日程追踪与效率中枢')
+  const customThemes = app.customThemes
+  const activeCustomId = app.activeCustomThemeId
 
   const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [appearMsg, setAppearMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [studioOpen, setStudioOpen] = useState(false)
+  const [editingCustomId, setEditingCustomId] = useState<string | null>(null)
+  const [draftName, setDraftName] = useState('')
+  const [draftBaseTheme, setDraftBaseTheme] = useState<ThemeMode>(app.theme)
+  const [draftAppearance, setDraftAppearance] = useState<CustomAppearance>({})
   const [bgUrlInput, setBgUrlInput] = useState('')
   const [logoUrlInput, setLogoUrlInput] = useState('')
   const fileRef = useRef<HTMLInputElement | null>(null)
   const bgFileRef = useRef<HTMLInputElement | null>(null)
   const logoFileRef = useRef<HTMLInputElement | null>(null)
+
+  const draftBaseObj = THEME_OPTIONS.find((t) => t.id === draftBaseTheme) ?? THEME_OPTIONS[0]
+  const draftDefaultSidebarHex = DEFAULT_SIDEBAR_COLOR[draftBaseTheme] ?? '#eef2f7'
+  const draftPreviewLogo = draftAppearance.logoImage || getThemeLogo(draftBaseTheme)
+  const draftPreviewBrandName =
+    draftAppearance.brandName || (draftBaseTheme === 'guangsheng' ? '广晟工作助手' : '小猫工作助手')
+  const draftPreviewBrandSub =
+    draftAppearance.brandSubtitle ||
+    (draftBaseTheme === 'guangsheng'
+      ? 'FAITH 理念 · 广聚英才 晟启未来'
+      : draftBaseTheme === 'pinkcat'
+        ? '粉萌喵喵 · 治愈陪伴中'
+        : '日程追踪与效率中枢')
+
+  const openNewThemeStudio = (): void => {
+    setEditingCustomId(null)
+    setDraftName(`我的主题 ${customThemes.length + 1}`)
+    setDraftBaseTheme(app.theme)
+    setDraftAppearance({
+      accentColor: (THEME_OPTIONS.find((t) => t.id === app.theme) ?? THEME_OPTIONS[0]).colors[2]
+    })
+    setBgUrlInput('')
+    setLogoUrlInput('')
+    setAppearMsg(null)
+    setStudioOpen(true)
+  }
+
+  const openEditThemeStudio = (ct: SavedCustomTheme): void => {
+    setEditingCustomId(ct.id)
+    setDraftName(ct.name)
+    setDraftBaseTheme(ct.baseTheme)
+    setDraftAppearance({ ...ct.appearance })
+    setBgUrlInput('')
+    setLogoUrlInput('')
+    setAppearMsg(null)
+    setStudioOpen(true)
+  }
+
+  const patchDraft = (partial: Partial<CustomAppearance>): void => {
+    setDraftAppearance((prev) => {
+      const next: CustomAppearance = { ...prev, ...partial }
+      for (const [k, v] of Object.entries(partial)) {
+        if (v === undefined || v === '') {
+          delete next[k as keyof CustomAppearance]
+        }
+      }
+      return next
+    })
+  }
+
+  const handleSaveDraftTheme = (asNew = false): void => {
+    const cleanName = draftName.trim()
+    if (!cleanName) {
+      setAppearMsg({ ok: false, text: '请先为自定义主题起一个名称。' })
+      return
+    }
+    const saved = app.saveCustomTheme({
+      id: asNew ? undefined : (editingCustomId ?? undefined),
+      name: cleanName,
+      baseTheme: draftBaseTheme,
+      appearance: draftAppearance
+    })
+    if (saved) {
+      setEditingCustomId(saved.id)
+      setDraftName(saved.name)
+      setStudioOpen(false)
+      setAppearMsg({
+        ok: true,
+        text: asNew || !editingCustomId
+          ? `已保存并启用新主题「${saved.name}」，原有内置主题不受影响。`
+          : `已更新自定义主题「${saved.name}」。`
+      })
+    }
+  }
 
   const handleExport = (): void => {
     const json = app.exportState()
@@ -90,8 +160,8 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
     if (!file) return
     try {
       const dataUrl = await processUploadedWallpaper(file)
-      app.updateAppearance({ bgImage: dataUrl })
-      setAppearMsg({ ok: true, text: '自定义背景图已应用并自动压缩保存。' })
+      patchDraft({ bgImage: dataUrl })
+      setAppearMsg({ ok: true, text: '背景图已载入草稿，点击「保存自定义主题」即可生效。' })
     } catch (err) {
       setAppearMsg({ ok: false, text: err instanceof Error ? err.message : '背景图上传失败' })
     } finally {
@@ -103,8 +173,8 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
     if (!file) return
     try {
       const dataUrl = await processUploadedLogo(file)
-      app.updateAppearance({ logoImage: dataUrl })
-      setAppearMsg({ ok: true, text: '自定义 Logo 已生效，并同步更新浏览器标签图标。' })
+      patchDraft({ logoImage: dataUrl })
+      setAppearMsg({ ok: true, text: 'Logo 已载入草稿，保存后将同步更新侧栏与浏览器标签图标。' })
     } catch (err) {
       setAppearMsg({ ok: false, text: err instanceof Error ? err.message : 'Logo 上传失败' })
     } finally {
@@ -119,9 +189,9 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
       setAppearMsg({ ok: false, text: '请输入有效的 http(s):// 图片链接或 data:image/ 地址。' })
       return
     }
-    app.updateAppearance({ bgImage: url })
+    patchDraft({ bgImage: url })
     setBgUrlInput('')
-    setAppearMsg({ ok: true, text: '已应用外部背景图链接。' })
+    setAppearMsg({ ok: true, text: '外部背景图链接已载入草稿，点击保存后生效。' })
   }
 
   const applyLogoUrl = (): void => {
@@ -131,29 +201,48 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
       setAppearMsg({ ok: false, text: '请输入有效的 http(s):// Logo 图片链接。' })
       return
     }
-    app.updateAppearance({ logoImage: url })
+    patchDraft({ logoImage: url })
     setLogoUrlInput('')
-    setAppearMsg({ ok: true, text: '已应用自定义 Logo 链接。' })
+    setAppearMsg({ ok: true, text: '自定义 Logo 链接已载入草稿，点击保存后生效。' })
   }
 
-  const currentOverlay = Math.round((custom?.bgOverlay ?? (app.theme === 'dark' ? 0.56 : 0.42)) * 100)
-  const currentBlur = custom?.bgBlur ?? 0
-  const currentCardOpacity = Math.round((custom?.cardOpacity ?? 0.88) * 100)
+  const currentOverlay = Math.round(
+    (draftAppearance.bgOverlay ?? (draftBaseTheme === 'dark' ? 0.56 : 0.42)) * 100
+  )
+  const currentBlur = draftAppearance.bgBlur ?? 0
+  const currentCardOpacity = Math.round((draftAppearance.cardOpacity ?? 0.88) * 100)
 
   return (
     <>
       <PageHead
         title="系统设置"
-        sub="自定义视觉主题、色彩、背景图与 Logo，配置工作时段、默认台账署名与本地数据备份。"
+        sub="切换内置外观主题或创建并保存专属命名主题，配置工作时段、默认台账署名与本地数据备份。"
       />
 
-      <div className="card" style={{ marginBottom: 18 }}>
-        <h3>
-          <Palette size={16} color="var(--primary)" /> 界面外观主题（共 {THEME_OPTIONS.length} 套风格）
-        </h3>
+      <div className="card" id="custom-appearance-card" style={{ marginBottom: 18 }}>
+        <div className="section-head" style={{ marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0 }}>
+              <Palette size={16} color="var(--primary)" /> 界面外观主题（{THEME_OPTIONS.length} 套内置
+              {customThemes.length > 0 ? ` + ${customThemes.length} 套自定义` : ''}）
+            </h3>
+            {app.activeCustomTheme ? (
+              <span className="tag primary">当前：{app.activeCustomTheme.name}</span>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => (studioOpen ? setStudioOpen(false) : openNewThemeStudio())}
+          >
+            {studioOpen ? <X size={13} /> : <Plus size={13} />}
+            {studioOpen ? '收起编辑器' : '新建自定义主题'}
+          </button>
+        </div>
+
         <div className="theme-cards">
           {THEME_OPTIONS.map((t) => {
-            const active = app.theme === t.id
+            const active = !activeCustomId && app.theme === t.id
             const isDark = t.id === 'dark'
             const isPinkCat = t.id === 'pinkcat'
             const isGuangsheng = t.id === 'guangsheng'
@@ -238,360 +327,511 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
               </button>
             )
           })}
-        </div>
-      </div>
 
-      <div className="card" id="custom-appearance-card" style={{ marginBottom: 18 }}>
-        <div className="section-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <h3>
-              <Sparkles size={16} color="var(--primary)" /> 个性化定制（色彩 · 背景图 · Logo）
-            </h3>
-            {isCustomized ? <span className="tag primary">已启用自定义</span> : null}
-          </div>
-          {isCustomized ? (
-            <button
-              type="button"
-              className="btn ghost small"
-              onClick={() => {
-                app.resetAppearance()
-                setAppearMsg(null)
-              }}
-            >
-              <RotateCcw size={13} />
-              恢复主题默认
-            </button>
-          ) : null}
-        </div>
-
-        <div className="combo-presets-row">
-          <span className="muted" style={{ fontWeight: 600 }}>
-            一键灵感搭配：
-          </span>
-          {APPEARANCE_COMBOS.map((combo) => {
-            const active =
-              custom?.accentColor === combo.accentColor && custom?.bgImage === combo.appearance.bgImage
+          {customThemes.map((ct) => {
+            const active = activeCustomId === ct.id
+            const baseObj = THEME_OPTIONS.find((t) => t.id === ct.baseTheme) ?? THEME_OPTIONS[0]
+            const accent = ct.appearance.accentColor ?? baseObj.colors[2]
+            const bgColor = ct.appearance.bgColor ?? baseObj.colors[0]
+            const sideColor = ct.appearance.sidebarColor ?? (DEFAULT_SIDEBAR_COLOR[ct.baseTheme] ?? baseObj.colors[1])
+            const logo = ct.appearance.logoImage || getThemeLogo(ct.baseTheme)
+            const isDark = ct.baseTheme === 'dark'
             return (
-              <button
-                key={combo.id}
-                type="button"
-                className={`combo-pill ${active ? 'active' : ''}`}
-                onClick={() => {
-                  if (combo.theme) app.setTheme(combo.theme)
-                  app.updateAppearance(combo.appearance)
-                  setAppearMsg({ ok: true, text: `已套用灵感方案「${combo.name}」，可继续微调色彩、背景与 Logo。` })
+              <div
+                key={ct.id}
+                role="button"
+                tabIndex={0}
+                className={`theme-card custom-saved-card ${active ? 'active' : ''}`}
+                onClick={() => app.selectCustomTheme(ct.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    app.selectCustomTheme(ct.id)
+                  }
                 }}
               >
-                <i style={{ background: combo.preview }} />
-                <span>{combo.name}</span>
-              </button>
+                <div
+                  className="theme-mini-preview"
+                  style={{
+                    background: ct.appearance.bgImage
+                      ? `url("${ct.appearance.bgImage}") center/cover no-repeat`
+                      : bgColor,
+                    border: `1.5px solid ${accent}`
+                  }}
+                  aria-hidden="true"
+                >
+                  <div className="theme-mini-side" style={{ background: sideColor, opacity: 0.9 }} />
+                  <div className="theme-mini-body">
+                    <div
+                      className="theme-mini-card"
+                      style={{
+                        background: isDark ? 'rgba(19,28,46,0.9)' : 'rgba(255,255,255,0.92)',
+                        border: `1px solid ${accent}44`
+                      }}
+                    >
+                      <img className="theme-mini-cat" src={logo} alt="" />
+                      <span className="theme-mini-line" style={{ background: `${accent}66` }} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="theme-card-head" style={{ marginBottom: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <span
+                      style={{
+                        fontWeight: 600,
+                        fontSize: 13.5,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      {ct.name}
+                    </span>
+                    {active ? <Check size={13} color="var(--primary)" style={{ flexShrink: 0 }} /> : null}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span className={`tag ${active ? 'primary' : ''}`}>自定义</span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ width: 22, height: 22 }}
+                      title="编辑此自定义主题"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        openEditThemeStudio(ct)
+                      }}
+                    >
+                      <Pencil size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ width: 22, height: 22 }}
+                      title="删除此自定义主题"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (editingCustomId === ct.id) setStudioOpen(false)
+                        app.deleteCustomTheme(ct.id)
+                      }}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                </div>
+                <div className="muted" style={{ lineHeight: 1.45 }}>
+                  基于「{baseObj.name}」· {ct.appearance.bgImage ? '含自定义壁纸' : '纯色定制'}
+                  {ct.appearance.brandName ? ` · ${ct.appearance.brandName}` : ''}
+                </div>
+              </div>
             )
           })}
+
+          <button type="button" className="theme-card theme-card-create" onClick={openNewThemeStudio}>
+            <div className="theme-create-icon">
+              <Plus size={20} />
+            </div>
+            <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--ink)' }}>新建自定义主题</div>
+            <div className="muted" style={{ lineHeight: 1.45, textAlign: 'center' }}>
+              自由搭配色彩、背景图与 Logo，独立命名保存不覆盖原有主题
+            </div>
+          </button>
         </div>
 
-        <div className="custom-color-grid">
-          <div className="custom-box">
-            <div className="custom-box-head">
-              <b>主强调色</b>
-              {custom?.accentColor ? (
-                <button
-                  type="button"
-                  className="text-action-btn"
-                  onClick={() => app.updateAppearance({ accentColor: undefined })}
-                >
-                  重置
-                </button>
-              ) : (
-                <span className="muted">跟随主题</span>
-              )}
+        {studioOpen ? (
+          <div className="custom-theme-studio">
+            <div className="section-head" style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Sparkles size={15} color="var(--primary)" />
+                <b style={{ fontSize: 14.5 }}>
+                  {editingCustomId ? `编辑自定义主题「${draftName || '未命名'}」` : '新建自定义主题'}
+                </b>
+                <span className="muted" style={{ fontSize: 12 }}>
+                  所有调整仅保存为独立自定义主题，不会修改原有内置主题
+                </span>
+              </div>
+              <button type="button" className="icon-btn" onClick={() => setStudioOpen(false)} title="关闭编辑器">
+                <X size={15} />
+              </button>
             </div>
-            <div className="color-picker-line">
-              <label className="color-swatch-input" title="自由选择主强调色">
+
+            <div className="form-grid" style={{ marginBottom: 12 }}>
+              <div className="field">
+                <label>自定义主题名称</label>
                 <input
-                  type="color"
-                  value={custom?.accentColor ?? activeThemeObj.colors[2]}
-                  onChange={(e) => app.updateAppearance({ accentColor: e.target.value })}
+                  value={draftName}
+                  maxLength={24}
+                  placeholder="例如：我的广晟金红 / 极光护眼"
+                  onChange={(e) => setDraftName(e.target.value)}
                 />
-                <span style={{ background: custom?.accentColor ?? activeThemeObj.colors[2] }} />
-              </label>
-              <div className="accent-dots">
-                {ACCENT_PRESETS.map((p) => (
-                  <button
-                    key={p.color}
-                    type="button"
-                    className={`accent-dot ${custom?.accentColor === p.color ? 'active' : ''}`}
-                    style={{ background: p.color }}
-                    title={p.name}
-                    onClick={() => app.updateAppearance({ accentColor: p.color })}
-                  />
-                ))}
+              </div>
+              <div className="field">
+                <label>基础风格基底（决定排版与明暗）</label>
+                <select
+                  value={draftBaseTheme}
+                  onChange={(e) => setDraftBaseTheme(e.target.value as ThemeMode)}
+                >
+                  {THEME_OPTIONS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}（{t.badge}）
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
-          </div>
 
-          <div className="custom-box">
-            <div className="custom-box-head">
-              <b>页面背景色</b>
-              {custom?.bgColor ? (
-                <button
-                  type="button"
-                  className="text-action-btn"
-                  onClick={() => app.updateAppearance({ bgColor: undefined })}
-                >
-                  重置
-                </button>
-              ) : (
-                <span className="muted">跟随主题</span>
-              )}
-            </div>
-            <div className="color-picker-line">
-              <label className="color-swatch-input" title="选择页面主区域背景底色">
-                <input
-                  type="color"
-                  value={custom?.bgColor ?? activeThemeObj.colors[0]}
-                  onChange={(e) => app.updateAppearance({ bgColor: e.target.value })}
-                />
-                <span style={{ background: custom?.bgColor ?? activeThemeObj.colors[0] }} />
-              </label>
-              <span className="color-hex-code">{(custom?.bgColor ?? activeThemeObj.colors[0]).toUpperCase()}</span>
-            </div>
-          </div>
-
-          <div className="custom-box">
-            <div className="custom-box-head">
-              <b>侧栏背景色</b>
-              {custom?.sidebarColor ? (
-                <button
-                  type="button"
-                  className="text-action-btn"
-                  onClick={() => app.updateAppearance({ sidebarColor: undefined })}
-                >
-                  重置
-                </button>
-              ) : (
-                <span className="muted">跟随主题</span>
-              )}
-            </div>
-            <div className="color-picker-line">
-              <label className="color-swatch-input" title="选择左侧菜单栏背景色">
-                <input
-                  type="color"
-                  value={custom?.sidebarColor ?? defaultSidebarHex}
-                  onChange={(e) => app.updateAppearance({ sidebarColor: e.target.value })}
-                />
-                <span style={{ background: custom?.sidebarColor ?? defaultSidebarHex }} />
-              </label>
-              <span className="color-hex-code">{(custom?.sidebarColor ?? defaultSidebarHex).toUpperCase()}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid-2-equal" style={{ marginTop: 14 }}>
-          <div className="custom-box">
-            <div className="custom-box-head">
-              <b>
-                <ImageIcon size={14} color="var(--primary)" /> 自定义背景图
-              </b>
-              {custom?.bgImage ? (
-                <button
-                  type="button"
-                  className="text-action-btn danger"
-                  onClick={() =>
-                    app.updateAppearance({
-                      bgImage: undefined,
-                      bgOverlay: undefined,
-                      bgBlur: undefined,
-                      cardOpacity: undefined
-                    })
-                  }
-                >
-                  <Trash2 size={12} /> 移除背景
-                </button>
-              ) : (
-                <span className="muted">支持本地上传 / 链接 / 氛围壁纸</span>
-              )}
-            </div>
-
-            <div className="wallpaper-presets">
-              {BUILTIN_WALLPAPERS.map((wp) => {
-                const selected = custom?.bgImage === wp.url
+            <div className="combo-presets-row">
+              <span className="muted" style={{ fontWeight: 600 }}>
+                一键灵感填充：
+              </span>
+              {APPEARANCE_COMBOS.map((combo) => {
+                const active =
+                  draftAppearance.accentColor === combo.accentColor &&
+                  draftAppearance.bgImage === combo.appearance.bgImage
                 return (
                   <button
-                    key={wp.id}
+                    key={combo.id}
                     type="button"
-                    className={`wallpaper-chip ${selected ? 'active' : ''}`}
+                    className={`combo-pill ${active ? 'active' : ''}`}
                     onClick={() => {
-                      app.updateAppearance({ bgImage: wp.url })
-                      setAppearMsg({ ok: true, text: `已套用氛围壁纸「${wp.name}」。` })
+                      if (combo.theme) setDraftBaseTheme(combo.theme)
+                      setDraftAppearance({ ...combo.appearance })
+                      if (!editingCustomId) setDraftName(`${combo.name}·定制`)
+                      setAppearMsg({ ok: true, text: `已填充灵感方案「${combo.name}」，可继续微调后保存。` })
                     }}
                   >
-                    <i style={{ background: wp.preview }} />
-                    <span>{wp.name}</span>
+                    <i style={{ background: combo.preview }} />
+                    <span>{combo.name}</span>
                   </button>
                 )
               })}
             </div>
 
-            <div className="custom-upload-row">
-              <button type="button" className="btn ghost small" onClick={() => bgFileRef.current?.click()}>
-                <Upload size={13} />
-                上传本地背景图
+            <div className="custom-color-grid">
+              <div className="custom-box">
+                <div className="custom-box-head">
+                  <b>主强调色</b>
+                  {draftAppearance.accentColor ? (
+                    <button
+                      type="button"
+                      className="text-action-btn"
+                      onClick={() => patchDraft({ accentColor: undefined })}
+                    >
+                      重置
+                    </button>
+                  ) : (
+                    <span className="muted">跟随基底</span>
+                  )}
+                </div>
+                <div className="color-picker-line">
+                  <label className="color-swatch-input" title="自由选择主强调色">
+                    <input
+                      type="color"
+                      value={draftAppearance.accentColor ?? draftBaseObj.colors[2]}
+                      onChange={(e) => patchDraft({ accentColor: e.target.value })}
+                    />
+                    <span style={{ background: draftAppearance.accentColor ?? draftBaseObj.colors[2] }} />
+                  </label>
+                  <div className="accent-dots">
+                    {ACCENT_PRESETS.map((p) => (
+                      <button
+                        key={p.color}
+                        type="button"
+                        className={`accent-dot ${draftAppearance.accentColor === p.color ? 'active' : ''}`}
+                        style={{ background: p.color }}
+                        title={p.name}
+                        onClick={() => patchDraft({ accentColor: p.color })}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="custom-box">
+                <div className="custom-box-head">
+                  <b>页面背景色</b>
+                  {draftAppearance.bgColor ? (
+                    <button
+                      type="button"
+                      className="text-action-btn"
+                      onClick={() => patchDraft({ bgColor: undefined })}
+                    >
+                      重置
+                    </button>
+                  ) : (
+                    <span className="muted">跟随基底</span>
+                  )}
+                </div>
+                <div className="color-picker-line">
+                  <label className="color-swatch-input" title="选择页面主区域背景底色">
+                    <input
+                      type="color"
+                      value={draftAppearance.bgColor ?? draftBaseObj.colors[0]}
+                      onChange={(e) => patchDraft({ bgColor: e.target.value })}
+                    />
+                    <span style={{ background: draftAppearance.bgColor ?? draftBaseObj.colors[0] }} />
+                  </label>
+                  <span className="color-hex-code">
+                    {(draftAppearance.bgColor ?? draftBaseObj.colors[0]).toUpperCase()}
+                  </span>
+                </div>
+              </div>
+
+              <div className="custom-box">
+                <div className="custom-box-head">
+                  <b>侧栏背景色</b>
+                  {draftAppearance.sidebarColor ? (
+                    <button
+                      type="button"
+                      className="text-action-btn"
+                      onClick={() => patchDraft({ sidebarColor: undefined })}
+                    >
+                      重置
+                    </button>
+                  ) : (
+                    <span className="muted">跟随基底</span>
+                  )}
+                </div>
+                <div className="color-picker-line">
+                  <label className="color-swatch-input" title="选择左侧菜单栏背景色">
+                    <input
+                      type="color"
+                      value={draftAppearance.sidebarColor ?? draftDefaultSidebarHex}
+                      onChange={(e) => patchDraft({ sidebarColor: e.target.value })}
+                    />
+                    <span style={{ background: draftAppearance.sidebarColor ?? draftDefaultSidebarHex }} />
+                  </label>
+                  <span className="color-hex-code">
+                    {(draftAppearance.sidebarColor ?? draftDefaultSidebarHex).toUpperCase()}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid-2-equal" style={{ marginTop: 14 }}>
+              <div className="custom-box">
+                <div className="custom-box-head">
+                  <b>
+                    <ImageIcon size={14} color="var(--primary)" /> 自定义背景图
+                  </b>
+                  {draftAppearance.bgImage ? (
+                    <button
+                      type="button"
+                      className="text-action-btn danger"
+                      onClick={() =>
+                        patchDraft({
+                          bgImage: undefined,
+                          bgOverlay: undefined,
+                          bgBlur: undefined,
+                          cardOpacity: undefined
+                        })
+                      }
+                    >
+                      <Trash2 size={12} /> 移除背景
+                    </button>
+                  ) : (
+                    <span className="muted">支持本地上传 / 链接 / 氛围壁纸</span>
+                  )}
+                </div>
+
+                <div className="wallpaper-presets">
+                  {BUILTIN_WALLPAPERS.map((wp) => {
+                    const selected = draftAppearance.bgImage === wp.url
+                    return (
+                      <button
+                        key={wp.id}
+                        type="button"
+                        className={`wallpaper-chip ${selected ? 'active' : ''}`}
+                        onClick={() => {
+                          patchDraft({ bgImage: wp.url })
+                          setAppearMsg({ ok: true, text: `已选择氛围壁纸「${wp.name}」，点击保存后生效。` })
+                        }}
+                      >
+                        <i style={{ background: wp.preview }} />
+                        <span>{wp.name}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="custom-upload-row">
+                  <button type="button" className="btn ghost small" onClick={() => bgFileRef.current?.click()}>
+                    <Upload size={13} />
+                    上传本地背景图
+                  </button>
+                  <input
+                    ref={bgFileRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => void handleBgUpload(e.target.files?.[0])}
+                  />
+                  <div className="url-apply-wrap">
+                    <Link2 size={13} className="url-apply-icon" />
+                    <input
+                      value={bgUrlInput}
+                      onChange={(e) => setBgUrlInput(e.target.value)}
+                      placeholder="粘贴图片链接 https://..."
+                      onKeyDown={(e) => e.key === 'Enter' && applyBgUrl()}
+                    />
+                    <button type="button" className="mini-btn" onClick={applyBgUrl}>
+                      应用
+                    </button>
+                  </div>
+                </div>
+
+                {draftAppearance.bgImage ? (
+                  <div className="bg-adjust-panel">
+                    <div className="bg-thumb-preview">
+                      <img src={draftAppearance.bgImage} alt="当前背景图预览" />
+                    </div>
+                    <div className="bg-sliders">
+                      <label className="slider-row">
+                        <span>遮罩浓度</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={92}
+                          value={currentOverlay}
+                          onChange={(e) => patchDraft({ bgOverlay: Number(e.target.value) / 100 })}
+                        />
+                        <em>{currentOverlay}%</em>
+                      </label>
+                      <label className="slider-row">
+                        <span>背景虚化</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={16}
+                          value={currentBlur}
+                          onChange={(e) => patchDraft({ bgBlur: Number(e.target.value) })}
+                        />
+                        <em>{currentBlur}px</em>
+                      </label>
+                      <label className="slider-row">
+                        <span>卡片通透</span>
+                        <input
+                          type="range"
+                          min={68}
+                          max={100}
+                          value={currentCardOpacity}
+                          onChange={(e) => patchDraft({ cardOpacity: Number(e.target.value) / 100 })}
+                        />
+                        <em>{currentCardOpacity}%</em>
+                      </label>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="custom-box">
+                <div className="custom-box-head">
+                  <b>自定义 Logo 与品牌名称</b>
+                  {draftAppearance.logoImage || draftAppearance.brandName || draftAppearance.brandSubtitle ? (
+                    <button
+                      type="button"
+                      className="text-action-btn"
+                      onClick={() =>
+                        patchDraft({
+                          logoImage: undefined,
+                          brandName: undefined,
+                          brandSubtitle: undefined
+                        })
+                      }
+                    >
+                      清空定制
+                    </button>
+                  ) : (
+                    <span className="muted">同步侧栏与浏览器标签图标</span>
+                  )}
+                </div>
+
+                <div className="logo-preview-card">
+                  <img className="brand-mark" src={draftPreviewLogo} alt={draftPreviewBrandName} />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 700, fontSize: 15.5, color: 'var(--ink)' }}>{draftPreviewBrandName}</div>
+                    <div className="muted" style={{ marginTop: 2 }}>
+                      {draftPreviewBrandSub}
+                    </div>
+                  </div>
+                  {draftAppearance.logoImage ? (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="恢复基底 Logo"
+                      onClick={() => patchDraft({ logoImage: undefined })}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  ) : null}
+                </div>
+
+                <div className="custom-upload-row">
+                  <button type="button" className="btn ghost small" onClick={() => logoFileRef.current?.click()}>
+                    <Upload size={13} />
+                    上传自定义 Logo
+                  </button>
+                  <input
+                    ref={logoFileRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => void handleLogoUpload(e.target.files?.[0])}
+                  />
+                  <div className="url-apply-wrap">
+                    <Link2 size={13} className="url-apply-icon" />
+                    <input
+                      value={logoUrlInput}
+                      onChange={(e) => setLogoUrlInput(e.target.value)}
+                      placeholder="粘贴 Logo 链接 https://..."
+                      onKeyDown={(e) => e.key === 'Enter' && applyLogoUrl()}
+                    />
+                    <button type="button" className="mini-btn" onClick={applyLogoUrl}>
+                      应用
+                    </button>
+                  </div>
+                </div>
+
+                <div className="form-grid" style={{ marginTop: 10 }}>
+                  <div className="field">
+                    <label>工作台名称</label>
+                    <input
+                      value={draftAppearance.brandName ?? ''}
+                      maxLength={24}
+                      placeholder="默认跟随基底主题"
+                      onChange={(e) => patchDraft({ brandName: e.target.value })}
+                    />
+                  </div>
+                  <div className="field">
+                    <label>副标题标语</label>
+                    <input
+                      value={draftAppearance.brandSubtitle ?? ''}
+                      maxLength={36}
+                      placeholder="默认跟随基底主题"
+                      onChange={(e) => patchDraft({ brandSubtitle: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="custom-studio-actions">
+              <button type="button" className="btn small" onClick={() => handleSaveDraftTheme(false)}>
+                <Save size={13} />
+                {editingCustomId ? '保存修改并应用' : '保存为自定义主题'}
               </button>
-              <input
-                ref={bgFileRef}
-                type="file"
-                accept="image/*"
-                style={{ display: 'none' }}
-                onChange={(e) => void handleBgUpload(e.target.files?.[0])}
-              />
-              <div className="url-apply-wrap">
-                <Link2 size={13} className="url-apply-icon" />
-                <input
-                  value={bgUrlInput}
-                  onChange={(e) => setBgUrlInput(e.target.value)}
-                  placeholder="粘贴图片链接 https://..."
-                  onKeyDown={(e) => e.key === 'Enter' && applyBgUrl()}
-                />
-                <button type="button" className="mini-btn" onClick={applyBgUrl}>
-                  应用
-                </button>
-              </div>
-            </div>
-
-            {custom?.bgImage ? (
-              <div className="bg-adjust-panel">
-                <div className="bg-thumb-preview">
-                  <img src={custom.bgImage} alt="当前背景图预览" />
-                </div>
-                <div className="bg-sliders">
-                  <label className="slider-row">
-                    <span>遮罩浓度</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={92}
-                      value={currentOverlay}
-                      onChange={(e) => app.updateAppearance({ bgOverlay: Number(e.target.value) / 100 })}
-                    />
-                    <em>{currentOverlay}%</em>
-                  </label>
-                  <label className="slider-row">
-                    <span>背景虚化</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={16}
-                      value={currentBlur}
-                      onChange={(e) => app.updateAppearance({ bgBlur: Number(e.target.value) })}
-                    />
-                    <em>{currentBlur}px</em>
-                  </label>
-                  <label className="slider-row">
-                    <span>卡片通透</span>
-                    <input
-                      type="range"
-                      min={68}
-                      max={100}
-                      value={currentCardOpacity}
-                      onChange={(e) => app.updateAppearance({ cardOpacity: Number(e.target.value) / 100 })}
-                    />
-                    <em>{currentCardOpacity}%</em>
-                  </label>
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="custom-box">
-            <div className="custom-box-head">
-              <b>自定义 Logo 与品牌名称</b>
-              {custom?.logoImage || custom?.brandName || custom?.brandSubtitle ? (
-                <button
-                  type="button"
-                  className="text-action-btn"
-                  onClick={() =>
-                    app.updateAppearance({
-                      logoImage: undefined,
-                      brandName: undefined,
-                      brandSubtitle: undefined
-                    })
-                  }
-                >
-                  恢复默认
-                </button>
-              ) : (
-                <span className="muted">同步侧栏与浏览器标签图标</span>
-              )}
-            </div>
-
-            <div className="logo-preview-card">
-              <img className="brand-mark" src={previewLogo} alt={previewBrandName} />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontWeight: 700, fontSize: 15.5, color: 'var(--ink)' }}>{previewBrandName}</div>
-                <div className="muted" style={{ marginTop: 2 }}>
-                  {previewBrandSub}
-                </div>
-              </div>
-              {custom?.logoImage ? (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title="恢复默认 Logo"
-                  onClick={() => app.updateAppearance({ logoImage: undefined })}
-                >
-                  <Trash2 size={14} />
+              {editingCustomId ? (
+                <button type="button" className="btn ghost small" onClick={() => handleSaveDraftTheme(true)}>
+                  <Plus size={13} />
+                  另存为新主题
                 </button>
               ) : null}
-            </div>
-
-            <div className="custom-upload-row">
-              <button type="button" className="btn ghost small" onClick={() => logoFileRef.current?.click()}>
-                <Upload size={13} />
-                上传自定义 Logo
+              <button type="button" className="btn ghost small" onClick={() => setStudioOpen(false)}>
+                取消
               </button>
-              <input
-                ref={logoFileRef}
-                type="file"
-                accept="image/*"
-                style={{ display: 'none' }}
-                onChange={(e) => void handleLogoUpload(e.target.files?.[0])}
-              />
-              <div className="url-apply-wrap">
-                <Link2 size={13} className="url-apply-icon" />
-                <input
-                  value={logoUrlInput}
-                  onChange={(e) => setLogoUrlInput(e.target.value)}
-                  placeholder="粘贴 Logo 链接 https://..."
-                  onKeyDown={(e) => e.key === 'Enter' && applyLogoUrl()}
-                />
-                <button type="button" className="mini-btn" onClick={applyLogoUrl}>
-                  应用
-                </button>
-              </div>
-            </div>
-
-            <div className="form-grid" style={{ marginTop: 10 }}>
-              <div className="field">
-                <label>工作台名称</label>
-                <input
-                  value={custom?.brandName ?? ''}
-                  maxLength={24}
-                  placeholder="默认：小猫工作助手"
-                  onChange={(e) => app.updateAppearance({ brandName: e.target.value })}
-                />
-              </div>
-              <div className="field">
-                <label>副标题标语</label>
-                <input
-                  value={custom?.brandSubtitle ?? ''}
-                  maxLength={36}
-                  placeholder="默认：日程追踪与效率中枢"
-                  onChange={(e) => app.updateAppearance({ brandSubtitle: e.target.value })}
-                />
-              </div>
             </div>
           </div>
-        </div>
+        ) : null}
 
         {appearMsg ? <div className={`status-msg ${appearMsg.ok ? 'ok' : 'err'}`}>{appearMsg.text}</div> : null}
       </div>

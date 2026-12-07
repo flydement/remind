@@ -1,4 +1,4 @@
-import type { CustomAppearance, ThemeMode } from './types'
+import { normalizeTheme, type CustomAppearance, type SavedCustomTheme, type ThemeMode } from './types'
 
 export const ACCENT_PRESETS = [
   { name: '广晟中国红', color: '#e60012' },
@@ -363,6 +363,34 @@ export function hasCustomAppearance(custom?: CustomAppearance): boolean {
       custom.brandName ||
       custom.brandSubtitle
   )
+}
+
+export function sanitizeSavedCustomThemes(raw: unknown): SavedCustomTheme[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: SavedCustomTheme[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const src = item as Record<string, unknown>
+    const id = typeof src.id === 'string' && src.id.trim() ? src.id.trim().slice(0, 40) : ''
+    const name = typeof src.name === 'string' && src.name.trim() ? src.name.trim().slice(0, 24) : ''
+    if (!id || !name || seen.has(id)) continue
+    const appearance = sanitizeCustomAppearance(src.appearance)
+    if (!appearance) continue
+    seen.add(id)
+    out.push({
+      id,
+      name,
+      baseTheme: normalizeTheme(src.baseTheme),
+      appearance,
+      createdAt:
+        typeof src.createdAt === 'string' && src.createdAt.trim()
+          ? src.createdAt.trim()
+          : new Date().toISOString()
+    })
+    if (out.length >= 24) break
+  }
+  return out
 }
 
 export const CUSTOM_APPEARANCE_CSS_KEYS = [

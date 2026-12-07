@@ -247,6 +247,14 @@ export interface CustomAppearance {
   brandSubtitle?: string
 }
 
+export interface SavedCustomTheme {
+  id: string
+  name: string
+  baseTheme: ThemeMode
+  appearance: CustomAppearance
+  createdAt: string
+}
+
 export interface AppSettings {
   startWithSystem: boolean
   sound: boolean
@@ -259,6 +267,8 @@ export interface AppSettings {
   owner?: string
   healthCatalogVersion?: number
   customAppearance?: CustomAppearance
+  customThemes?: SavedCustomTheme[]
+  activeCustomThemeId?: string
 }
 
 export interface FocusStats {

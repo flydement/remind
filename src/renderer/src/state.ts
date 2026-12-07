@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppState, CustomAppearance, NotifyEvent, ThemeMode, WorkItem, WorkStatus } from '@shared/types'
+import type {
+  AppState,
+  CustomAppearance,
+  NotifyEvent,
+  SavedCustomTheme,
+  ThemeMode,
+  WorkItem,
+  WorkStatus
+} from '@shared/types'
 import { EMPTY_STATE, normalizePriority, normalizeTheme, THEME_OPTIONS } from '@shared/types'
 import {
   buildAppearanceCssVars,
   CUSTOM_APPEARANCE_CSS_KEYS,
-  sanitizeCustomAppearance
+  sanitizeCustomAppearance,
+  sanitizeSavedCustomThemes
 } from '@shared/appearance'
 import {
   HEALTH_CATALOG_VERSION,
@@ -86,6 +95,27 @@ function hydrate(raw: Partial<AppState> | null | undefined): AppState {
     prevHealthCatalog < HEALTH_CATALOG_VERSION && Array.isArray(safe.health) && safe.health.length
       ? mergeBuiltinHealth(rawHealth).health
       : rawHealth
+  const legacyAppearance = sanitizeCustomAppearance(safe.settings?.customAppearance)
+  let customThemes = sanitizeSavedCustomThemes(safe.settings?.customThemes)
+  let activeCustomThemeId =
+    typeof safe.settings?.activeCustomThemeId === 'string' &&
+    customThemes.some((c) => c.id === safe.settings?.activeCustomThemeId)
+      ? safe.settings.activeCustomThemeId
+      : undefined
+
+  // Migrate legacy customAppearance into a named custom theme once so built-in themes stay clean
+  if (legacyAppearance && customThemes.length === 0) {
+    const migrated: SavedCustomTheme = {
+      id: createId('th'),
+      name: '我的自定义主题',
+      baseTheme: normalizeTheme(safe.settings?.theme),
+      appearance: legacyAppearance,
+      createdAt: nowIso()
+    }
+    customThemes = [migrated]
+    activeCustomThemeId = migrated.id
+  }
+
   return {
     ...base,
     ...safe,
@@ -108,7 +138,9 @@ function hydrate(raw: Partial<AppState> | null | undefined): AppState {
       ...base.settings,
       ...(safe.settings ?? {}),
       healthCatalogVersion: Math.max(prevHealthCatalog, HEALTH_CATALOG_VERSION),
-      customAppearance: sanitizeCustomAppearance(safe.settings?.customAppearance)
+      customAppearance: undefined,
+      customThemes,
+      activeCustomThemeId
     },
     reports: Array.isArray(safe.reports) ? safe.reports : [],
     inbox: sanitizeInbox(safe.inbox),
@@ -154,8 +186,12 @@ export function useAppState() {
   const stateRef = useRef(state)
   stateRef.current = state
 
-  const theme: ThemeMode = normalizeTheme(state.settings.theme)
-  const customAppearance = state.settings.customAppearance
+  const customThemes = state.settings.customThemes ?? []
+  const activeCustomTheme = state.settings.activeCustomThemeId
+    ? customThemes.find((c) => c.id === state.settings.activeCustomThemeId)
+    : undefined
+  const theme: ThemeMode = normalizeTheme(activeCustomTheme ? activeCustomTheme.baseTheme : state.settings.theme)
+  const customAppearance = activeCustomTheme?.appearance
 
   useEffect(() => {
     const root = document.documentElement
@@ -273,7 +309,104 @@ export function useAppState() {
 
   const setTheme = useCallback(
     (nextTheme: ThemeMode) => {
-      patch((s) => ({ ...s, settings: { ...s.settings, theme: nextTheme } }))
+      patch((s) => ({
+        ...s,
+        settings: {
+          ...s.settings,
+          theme: nextTheme,
+          activeCustomThemeId: undefined,
+          customAppearance: undefined
+        }
+      }))
+    },
+    [patch]
+  )
+
+  const selectCustomTheme = useCallback(
+    (id: string) => {
+      patch((s) => {
+        const found = (s.settings.customThemes ?? []).find((c) => c.id === id)
+        if (!found) return s
+        return {
+          ...s,
+          settings: {
+            ...s.settings,
+            theme: found.baseTheme,
+            activeCustomThemeId: found.id,
+            customAppearance: undefined
+          }
+        }
+      })
+    },
+    [patch]
+  )
+
+  const saveCustomTheme = useCallback(
+    (payload: { id?: string; name: string; baseTheme: ThemeMode; appearance: CustomAppearance }): SavedCustomTheme | null => {
+      const cleaned = sanitizeCustomAppearance(payload.appearance)
+      const safeAppearance: CustomAppearance = cleaned ?? {
+        accentColor: THEME_OPTIONS.find((t) => t.id === payload.baseTheme)?.colors[2] ?? '#2563eb'
+      }
+      const existingList = stateRef.current.settings.customThemes ?? []
+      const cleanName = payload.name.trim().slice(0, 24) || `自定义主题 ${existingList.length + 1}`
+      const isEdit = Boolean(payload.id && existingList.some((c) => c.id === payload.id))
+      const saved: SavedCustomTheme = {
+        id: isEdit ? payload.id! : createId('th'),
+        name: cleanName,
+        baseTheme: normalizeTheme(payload.baseTheme),
+        appearance: safeAppearance,
+        createdAt: isEdit
+          ? (existingList.find((c) => c.id === payload.id)?.createdAt ?? nowIso())
+          : nowIso()
+      }
+      patch((s) => {
+        const list = s.settings.customThemes ?? []
+        const nextList = isEdit ? list.map((c) => (c.id === saved.id ? saved : c)) : [...list, saved]
+        return {
+          ...s,
+          settings: {
+            ...s.settings,
+            theme: saved.baseTheme,
+            customThemes: nextList,
+            activeCustomThemeId: saved.id,
+            customAppearance: undefined
+          }
+        }
+      })
+      setFlash({
+        id: createId('fl'),
+        title: isEdit ? `已更新自定义主题「${saved.name}」` : `已保存自定义主题「${saved.name}」`,
+        body: '已立即应用该自定义主题，原有内置主题保持不变。',
+        source: 'info'
+      })
+      return saved
+    },
+    [patch]
+  )
+
+  const deleteCustomTheme = useCallback(
+    (id: string) => {
+      const target = (stateRef.current.settings.customThemes ?? []).find((c) => c.id === id)
+      if (!target) return
+      patch((s) => {
+        const nextList = (s.settings.customThemes ?? []).filter((c) => c.id !== id)
+        const wasActive = s.settings.activeCustomThemeId === id
+        return {
+          ...s,
+          settings: {
+            ...s.settings,
+            customThemes: nextList,
+            activeCustomThemeId: wasActive ? undefined : s.settings.activeCustomThemeId,
+            theme: wasActive ? target.baseTheme : s.settings.theme
+          }
+        }
+      })
+      setFlash({
+        id: createId('fl'),
+        title: `已删除自定义主题「${target.name}」`,
+        body: '相关内置主题不受影响。',
+        source: 'info'
+      })
     },
     [patch]
   )
@@ -281,18 +414,23 @@ export function useAppState() {
   const updateAppearance = useCallback(
     (partial: Partial<CustomAppearance>) => {
       patch((s) => {
-        const merged: CustomAppearance = { ...(s.settings.customAppearance ?? {}), ...partial }
+        const activeId = s.settings.activeCustomThemeId
+        if (!activeId) return s
+        const list = s.settings.customThemes ?? []
+        const target = list.find((c) => c.id === activeId)
+        if (!target) return s
+        const merged: CustomAppearance = { ...target.appearance, ...partial }
         for (const [k, v] of Object.entries(partial)) {
           if (v === undefined || v === '') {
             delete merged[k as keyof CustomAppearance]
           }
         }
-        const cleaned = sanitizeCustomAppearance(merged)
+        const cleaned = sanitizeCustomAppearance(merged) ?? {}
         return {
           ...s,
           settings: {
             ...s.settings,
-            customAppearance: cleaned
+            customThemes: list.map((c) => (c.id === activeId ? { ...c, appearance: cleaned } : c))
           }
         }
       })
@@ -305,13 +443,14 @@ export function useAppState() {
       ...s,
       settings: {
         ...s.settings,
+        activeCustomThemeId: undefined,
         customAppearance: undefined
       }
     }))
     setFlash({
       id: createId('fl'),
-      title: '已恢复主题默认外观',
-      body: '自定义色彩、背景图与 Logo 设置已全部重置。',
+      title: '已切换回内置主题默认外观',
+      body: '您保存的自定义主题仍保留在主题列表中。',
       source: 'info'
     })
   }, [patch])
@@ -1169,6 +1308,12 @@ export function useAppState() {
     state,
     theme,
     setTheme,
+    customThemes,
+    activeCustomTheme,
+    activeCustomThemeId: activeCustomTheme?.id,
+    selectCustomTheme,
+    saveCustomTheme,
+    deleteCustomTheme,
     customAppearance,
     updateAppearance,
     resetAppearance,

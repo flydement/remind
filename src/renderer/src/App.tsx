@@ -459,23 +459,49 @@ export default function App() {
         <div className="sidebar-foot" ref={themePopRef} style={{ position: 'relative' }}>
           {themeMenuOpen ? (
             <div className="theme-popover theme-popover-grid" role="menu">
-              <div className="theme-popover-title">切换外观主题（{THEME_OPTIONS.length} 套）</div>
+              <div className="theme-popover-title">
+                切换外观主题（{THEME_OPTIONS.length} 套内置
+                {app.customThemes.length > 0 ? ` + ${app.customThemes.length} 套自定义` : ''}）
+              </div>
               <div className="theme-pop-list">
-                {THEME_OPTIONS.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`theme-pop-item ${app.theme === t.id ? 'active' : ''}`}
-                    onClick={() => {
-                      app.setTheme(t.id)
-                      setThemeMenuOpen(false)
-                    }}
-                  >
-                    <i style={{ background: t.colors[2] }} />
-                    <span>{t.name}</span>
-                    {app.theme === t.id ? <Check size={13} color="var(--primary)" /> : <em>{t.badge}</em>}
-                  </button>
-                ))}
+                {THEME_OPTIONS.map((t) => {
+                  const isActive = !app.activeCustomThemeId && app.theme === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`theme-pop-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        app.setTheme(t.id)
+                        setThemeMenuOpen(false)
+                      }}
+                    >
+                      <i style={{ background: t.colors[2] }} />
+                      <span>{t.name}</span>
+                      {isActive ? <Check size={13} color="var(--primary)" /> : <em>{t.badge}</em>}
+                    </button>
+                  )
+                })}
+                {app.customThemes.map((ct) => {
+                  const isActive = app.activeCustomThemeId === ct.id
+                  const baseAccent =
+                    THEME_OPTIONS.find((t) => t.id === ct.baseTheme)?.colors[2] ?? '#2563eb'
+                  return (
+                    <button
+                      key={ct.id}
+                      type="button"
+                      className={`theme-pop-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        app.selectCustomTheme(ct.id)
+                        setThemeMenuOpen(false)
+                      }}
+                    >
+                      <i style={{ background: ct.appearance.accentColor ?? baseAccent }} />
+                      <span>{ct.name}</span>
+                      {isActive ? <Check size={13} color="var(--primary)" /> : <em>自定义</em>}
+                    </button>
+                  )
+                })}
               </div>
               <button
                 type="button"
@@ -489,7 +515,7 @@ export default function App() {
                 }}
               >
                 <Sparkles size={13} />
-                <span>自定义色彩 / 背景图 / Logo</span>
+                <span>管理 / 新建自定义主题</span>
               </button>
             </div>
           ) : null}
@@ -522,10 +548,10 @@ export default function App() {
               type="button"
               className={`theme-switch-pill ${themeMenuOpen ? 'active' : ''}`}
               onClick={() => setThemeMenuOpen((v) => !v)}
-              title={`当前主题：${THEME_NAME[app.theme]}（点击快速切换）`}
+              title={`当前主题：${app.activeCustomTheme?.name ?? THEME_NAME[app.theme]}（点击快速切换）`}
             >
               <i style={{ background: custom?.accentColor ?? activeThemeObj.colors[2] }} />
-              <span>{activeThemeObj.name}</span>
+              <span>{app.activeCustomTheme?.name ?? activeThemeObj.name}</span>
               <ChevronDown size={12} />
             </button>
           </div>
@@ -571,22 +597,46 @@ export default function App() {
             {mobileThemeOpen ? (
               <div className="theme-popover mobile-theme-popover" role="menu">
                 <div className="theme-popover-title">切换外观主题</div>
-                {THEME_OPTIONS.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`theme-pop-item ${app.theme === t.id ? 'active' : ''}`}
-                    onClick={() => {
-                      app.setTheme(t.id)
-                      setMobileThemeOpen(false)
-                    }}
-                  >
-                    <i style={{ background: t.colors[2] }} />
-                    <span>{t.name}</span>
-                    <em>{t.badge}</em>
-                    {app.theme === t.id ? <Check size={12} color="var(--primary)" /> : null}
-                  </button>
-                ))}
+                {THEME_OPTIONS.map((t) => {
+                  const isActive = !app.activeCustomThemeId && app.theme === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`theme-pop-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        app.setTheme(t.id)
+                        setMobileThemeOpen(false)
+                      }}
+                    >
+                      <i style={{ background: t.colors[2] }} />
+                      <span>{t.name}</span>
+                      <em>{t.badge}</em>
+                      {isActive ? <Check size={12} color="var(--primary)" /> : null}
+                    </button>
+                  )
+                })}
+                {app.customThemes.map((ct) => {
+                  const isActive = app.activeCustomThemeId === ct.id
+                  const baseAccent =
+                    THEME_OPTIONS.find((t) => t.id === ct.baseTheme)?.colors[2] ?? '#2563eb'
+                  return (
+                    <button
+                      key={ct.id}
+                      type="button"
+                      className={`theme-pop-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        app.selectCustomTheme(ct.id)
+                        setMobileThemeOpen(false)
+                      }}
+                    >
+                      <i style={{ background: ct.appearance.accentColor ?? baseAccent }} />
+                      <span>{ct.name}</span>
+                      <em>自定义</em>
+                      {isActive ? <Check size={12} color="var(--primary)" /> : null}
+                    </button>
+                  )
+                })}
                 <button
                   type="button"
                   className="theme-pop-custom-btn"
@@ -601,7 +651,7 @@ export default function App() {
                   }}
                 >
                   <Sparkles size={13} />
-                  <span>自定义色彩 / 背景图 / Logo</span>
+                  <span>管理 / 新建自定义主题</span>
                 </button>
               </div>
             ) : null}

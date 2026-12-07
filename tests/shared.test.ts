@@ -29,7 +29,8 @@ import {
   BUILTIN_WALLPAPERS,
   darkenHex,
   normalizeHexColor,
-  sanitizeCustomAppearance
+  sanitizeCustomAppearance,
+  sanitizeSavedCustomThemes
 } from '../src/shared/appearance'
 
 function makeState(partial: Partial<AppState> = {}): AppState {
@@ -558,6 +559,21 @@ test('appearance: normalizes hex colors, sanitizes payloads, and builds wallpape
     assert.equal(comboVars['--primary'], normalizeHexColor(combo.accentColor))
     assert.ok(comboVars['--custom-bg-scrim'], `combo ${combo.id} should compute custom bg scrim`)
   }
+
+  const savedThemes = sanitizeSavedCustomThemes([
+    {
+      id: 'th_1',
+      name: '  我的广晟金红  ',
+      baseTheme: 'guangsheng',
+      appearance: { accentColor: '#E60012', bgOverlay: 0.35 }
+    },
+    { id: 'th_1', name: '重复ID', baseTheme: 'slate', appearance: { accentColor: '#2563eb' } },
+    { id: 'th_bad', name: '', baseTheme: 'slate', appearance: { accentColor: '#2563eb' } }
+  ])
+  assert.equal(savedThemes.length, 1)
+  assert.equal(savedThemes[0].name, '我的广晟金红')
+  assert.equal(savedThemes[0].baseTheme, 'guangsheng')
+  assert.equal(savedThemes[0].appearance.accentColor, '#e60012')
 })
 
 test('scheduler: sanitizeInbox deduplicates IDs, normalizes invalid sources, and caps length at 100', () => {

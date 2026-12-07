@@ -4096,6 +4096,48 @@ a:focus-visible,
   grid-template-columns: 1.5fr 1fr 1fr;
   gap: 12px;
 }
+.theme-card-create {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 142px;
+  border-style: dashed !important;
+  border-color: var(--line-strong) !important;
+  background: var(--card-subtle) !important;
+}
+.theme-card-create:hover {
+  border-color: var(--primary) !important;
+  background: var(--primary-soft) !important;
+}
+.theme-create-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+}
+.custom-saved-card {
+  cursor: pointer;
+}
+.custom-theme-studio {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line-strong);
+  animation: pageIn 0.2s var(--ease);
+}
+.custom-studio-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
 .custom-box {
   background: var(--card-subtle);
   border: 1px solid var(--line);

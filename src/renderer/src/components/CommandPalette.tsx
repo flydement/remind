@@ -199,9 +199,9 @@ export default function CommandPalette({
       {
         id: 'act-custom-appearance',
         group: '外观主题',
-        title: '自定义主题色彩 / 背景图 / Logo',
-        hint: '打开个性化定制工作区',
-        searchExtra: '颜色 壁纸 头像 图标 品牌名称 背景',
+        title: '新建 / 管理自定义命名主题',
+        hint: '前往界面外观主题定制',
+        searchExtra: '颜色 壁纸 头像 图标 品牌名称 背景 自定义主题',
         icon: Sparkles,
         run: () => {
           go('settings')
@@ -210,11 +210,19 @@ export default function CommandPalette({
           }, 60)
         }
       },
+      ...app.customThemes.map((ct) => ({
+        id: `custom-theme-${ct.id}`,
+        group: '外观主题',
+        title: `切换自定义主题：${ct.name}`,
+        hint: app.activeCustomThemeId === ct.id ? '当前使用' : '自定义主题',
+        icon: Sparkles,
+        run: () => app.selectCustomTheme(ct.id)
+      })),
       ...THEME_OPTIONS.map((t) => ({
         id: `theme-${t.id}`,
         group: '外观主题',
         title: `切换主题：${t.name}（${t.badge}）`,
-        hint: app.theme === t.id ? '当前使用' : t.hint,
+        hint: !app.activeCustomThemeId && app.theme === t.id ? '当前使用' : t.hint,
         icon:
           t.id === 'dark'
             ? Moon
