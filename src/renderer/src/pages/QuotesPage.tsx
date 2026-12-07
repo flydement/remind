@@ -5,32 +5,9 @@ import { mergeBuiltinQuotes, QUOTES_CATALOG_VERSION, SAMPLE_QUOTES } from '@shar
 import { createId } from '@shared/ids'
 import { nowIso } from '@shared/time'
 import PageHead from '../components/PageHead'
+import { copyTextToClipboard } from '../clipboard'
 import { KIND_LABEL } from '../kindLabel'
 import type { useAppState } from '../state'
-
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    // fallback below
-  }
-  try {
-    const el = document.createElement('textarea')
-    el.value = text
-    el.style.position = 'fixed'
-    el.style.opacity = '0'
-    document.body.appendChild(el)
-    el.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(el)
-    return ok
-  } catch {
-    return false
-  }
-}
 
 export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState> }) {
   const s = app.state.quoteSettings
@@ -83,7 +60,7 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
   const handleCopyHero = async (): Promise<void> => {
     if (!today) return
     const text = today.answer ? `${today.content}\n答案：${today.answer}` : today.content
-    if (await copyToClipboard(text)) {
+    if (await copyTextToClipboard(text)) {
       setCopiedHero(true)
       window.setTimeout(() => setCopiedHero(false), 1800)
     }
@@ -91,7 +68,7 @@ export default function QuotesPage({ app }: { app: ReturnType<typeof useAppState
 
   const handleCopyRow = async (q: QuoteItem): Promise<void> => {
     const text = q.answer ? `${q.content}\n答案：${q.answer}` : q.content
-    if (await copyToClipboard(text)) {
+    if (await copyTextToClipboard(text)) {
       setCopiedRowId(q.id)
       window.setTimeout(() => setCopiedRowId((cur) => (cur === q.id ? null : cur)), 1600)
     }

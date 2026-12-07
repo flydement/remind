@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { BellOff, CheckCircle2, Plus, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { BellOff, CheckCircle2, Clock, Plus, RotateCcw, SlidersHorizontal, Trash2 } from 'lucide-react'
 import type { HealthReminder } from '@shared/types'
 import { DEFAULT_HEALTH, HEALTH_CATALOG_VERSION, mergeBuiltinHealth } from '@shared/defaults'
 import { createId } from '@shared/ids'
-import { inWorkHours, nowIso } from '@shared/time'
+import { inWorkHours, nowIso, toLocalDate } from '@shared/time'
 import PageHead from '../components/PageHead'
 import type { useAppState } from '../state'
 
@@ -16,8 +16,17 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
   const [message, setMessage] = useState('')
   const [interval, setIntervalVal] = useState(45)
 
+  const todayStr = toLocalDate(app.now)
   const activeCount = useMemo(() => app.state.health.filter((h) => h.enabled).length, [app.state.health])
   const pausedCount = app.state.health.length - activeCount
+
+  const outOfSyncCount = useMemo(
+    () =>
+      app.state.health.filter(
+        (h) => h.workStart !== app.state.settings.workStart || h.workEnd !== app.state.settings.workEnd
+      ).length,
+    [app.state.health, app.state.settings.workStart, app.state.settings.workEnd]
+  )
 
   const missingBuiltinCount = useMemo(() => {
     const existing = new Set(app.state.health.map((h) => h.title.trim()))
@@ -65,20 +74,6 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
     })
   }
 
-  const checkInNow = (h: HealthReminder): void => {
-    const at = nowIso()
-    app.patch((s) => ({
-      ...s,
-      health: s.health.map((x) => (x.id === h.id ? { ...x, lastFiredAt: at } : x))
-    }))
-    app.setFlash({
-      id: createId('fl'),
-      title: `${h.emoji} 已打卡：${h.title}`,
-      body: `计时器已重置，将在 ${h.intervalMinutes} 分钟后再次提醒。`,
-      source: 'health'
-    })
-  }
-
   const createCustom = (): void => {
     if (!title.trim()) return
     const item: HealthReminder = {
@@ -109,7 +104,9 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
     <>
       <PageHead
         title="健康节律"
-        sub={`科学管理饮水、坐姿、肩颈手腕与用眼放松（已开启 ${activeCount} / 共 ${app.state.health.length} 项）。`}
+        sub={`科学管理饮水、坐姿、肩颈手腕与用眼放松（已开启 ${activeCount}/${app.state.health.length} 项${
+          app.stats.todayHealthCheckIns > 0 ? ` · 今日累计打卡 ${app.stats.todayHealthCheckIns} 次` : ''
+        }）。`}
         right={
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button
@@ -181,17 +178,30 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
             待开启 ({pausedCount})
           </button>
         </div>
-        {missingBuiltinCount > 0 ? (
-          <button
-            type="button"
-            className="btn ghost small"
-            onClick={restoreBuiltinHealth}
-            title="补充尚未收录或曾被删除的内置健康节律"
-          >
-            <RotateCcw size={12} />
-            补全内置节律 (+{missingBuiltinCount})
-          </button>
-        ) : null}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {outOfSyncCount > 0 ? (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={app.syncHealthHours}
+              title={`将所有节律工作时段统一同步为 ${app.state.settings.workStart}–${app.state.settings.workEnd}`}
+            >
+              <Clock size={12} />
+              同步全局时段 ({app.state.settings.workStart}–{app.state.settings.workEnd})
+            </button>
+          ) : null}
+          {missingBuiltinCount > 0 ? (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={restoreBuiltinHealth}
+              title="补充尚未收录或曾被删除的内置健康节律"
+            >
+              <RotateCcw size={12} />
+              补全内置节律 (+{missingBuiltinCount})
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {visibleHealth.length ? (
@@ -204,6 +214,7 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
             const remainMin = Math.max(1, Math.ceil(h.intervalMinutes - elapsedMin))
             const pct = h.enabled && inWindow ? Math.min(100, Math.round((elapsedMin / h.intervalMinutes) * 100)) : 0
             const isEditing = editingId === h.id
+            const todayCount = h.todayDate === todayStr ? (h.todayCount ?? 0) : 0
 
             return (
               <div className={`card health-card ${h.enabled ? 'active' : 'paused'}`} key={h.id}>
@@ -220,6 +231,9 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
                               ? '非工作时段休眠'
                               : `约 ${remainMin} 分钟后提醒`}
                         </span>
+                        {todayCount > 0 ? (
+                          <span className="tag primary">今日已打卡 {todayCount} 次</span>
+                        ) : null}
                         <span className="muted" style={{ fontSize: 12 }}>
                           每 {h.intervalMinutes}m · {h.workHoursOnly ? `${h.workStart}–${h.workEnd}` : '全天'}
                         </span>
@@ -231,8 +245,8 @@ export default function HealthPage({ app }: { app: ReturnType<typeof useAppState
                       {h.enabled ? (
                         <button
                           className="btn ghost small"
-                          title="已完成休息，重置本轮计时"
-                          onClick={() => checkInNow(h)}
+                          title="已完成休息，重置本轮计时并记录打卡"
+                          onClick={() => app.checkInHealth(h.id)}
                         >
                           <CheckCircle2 size={13} />
                           打卡

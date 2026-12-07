@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import { parseWorkText } from '../src/shared/parser'
 import {
   batchPostponeOverdue,
+  checkInHealthReminder,
   completeWorkItem,
   recordFocusMinutes,
   rolloverRepeats,
   snoozeWorkItem,
+  syncHealthWorkHours,
   tickScheduler
 } from '../src/shared/scheduler'
 import { generateReport, upsertReport } from '../src/shared/reports'
@@ -475,3 +477,35 @@ test('defaults: built-in health rhythms have 12 unique presets and merge cleanly
   assert.equal(merged[1].enabled, false)
   assert.equal(merged[1].intervalMinutes, 90)
 })
+
+test('scheduler: checkInHealthReminder tracks daily count with day reset and syncHealthWorkHours aligns all items', () => {
+  const base = makeState({
+    settings: { ...EMPTY_STATE.settings, workStart: '09:30', workEnd: '19:00' }
+  })
+  const targetId = base.health[0].id
+  const day1 = new Date(2026, 10, 25, 10, 30, 0)
+  const day1Later = new Date(2026, 10, 25, 14, 0, 0)
+  const day2 = new Date(2026, 10, 26, 10, 0, 0)
+
+  const r1 = checkInHealthReminder(base, targetId, day1)
+  assert.equal(r1.count, 1)
+  assert.equal(r1.state.health[0].todayDate, '2026-11-25')
+  assert.equal(r1.state.health[0].todayCount, 1)
+
+  const r2 = checkInHealthReminder(r1.state, targetId, day1Later)
+  assert.equal(r2.count, 2)
+  assert.equal(r2.state.health[0].todayCount, 2)
+
+  const r3 = checkInHealthReminder(r2.state, targetId, day2)
+  assert.equal(r3.count, 1)
+  assert.equal(r3.state.health[0].todayDate, '2026-11-26')
+  assert.equal(r3.state.health[0].todayCount, 1)
+
+  const synced = syncHealthWorkHours(r3.state)
+  assert.ok(synced.updated > 0)
+  assert.ok(synced.state.health.every((h) => h.workStart === '09:30' && h.workEnd === '19:00'))
+
+  const syncedAgain = syncHealthWorkHours(synced.state)
+  assert.equal(syncedAgain.updated, 0)
+})
+

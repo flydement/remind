@@ -23,31 +23,8 @@ import { generateReport, periodOf, upsertReport } from '@shared/reports'
 import { addDays, addMonthsClamped, formatDateTimeCn, toLocalDate } from '@shared/time'
 import PageHead from '../components/PageHead'
 import ExportExcelModal from '../components/ExportExcelModal'
+import { copyTextToClipboard } from '../clipboard'
 import type { useAppState } from '../state'
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    // fallback below
-  }
-  try {
-    const el = document.createElement('textarea')
-    el.value = text
-    el.style.position = 'fixed'
-    el.style.opacity = '0'
-    document.body.appendChild(el)
-    el.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(el)
-    return ok
-  } catch {
-    return false
-  }
-}
 
 export default function ReportsPage({ app }: { app: ReturnType<typeof useAppState> }) {
   const [kind, setKind] = useState<ReportKind>('weekly')
@@ -151,7 +128,7 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
 
   const handleCopy = async (): Promise<void> => {
     const text = `${current.title}\n\n${editingBody ?? current.body}`
-    const ok = await copyText(text)
+    const ok = await copyTextToClipboard(text)
     if (ok) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)

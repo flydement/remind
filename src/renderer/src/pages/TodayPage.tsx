@@ -15,9 +15,9 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import type { HealthReminder, PageId, WorkItem } from '@shared/types'
-import { createId } from '@shared/ids'
-import { formatDateTimeCn, inWorkHours, isSameDay, nowIso } from '@shared/time'
+import type { PageId, WorkItem } from '@shared/types'
+import { formatDateTimeCn, inWorkHours, isSameDay } from '@shared/time'
+import { copyTextToClipboard } from '../clipboard'
 import pinkCatBanner from '../assets/pink-cat-banner.svg'
 import PageHead from '../components/PageHead'
 import QuickComposer from '../components/QuickComposer'
@@ -25,30 +25,6 @@ import type { useAppState } from '../state'
 import WorkEditor from '../components/WorkEditor'
 import WorkList from '../components/WorkList'
 import type { WorkFilter } from './WorkPage'
-
-async function copyQuoteText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    // fallback below
-  }
-  try {
-    const el = document.createElement('textarea')
-    el.value = text
-    el.style.position = 'fixed'
-    el.style.opacity = '0'
-    document.body.appendChild(el)
-    el.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(el)
-    return ok
-  } catch {
-    return false
-  }
-}
 
 export default function TodayPage({
   app,
@@ -124,24 +100,10 @@ export default function TodayPage({
     return scored[0]
   }, [app.state.health, app.now])
 
-  const quickCheckInHealth = (h: HealthReminder): void => {
-    const at = nowIso()
-    app.patch((s) => ({
-      ...s,
-      health: s.health.map((x) => (x.id === h.id ? { ...x, lastFiredAt: at } : x))
-    }))
-    app.setFlash({
-      id: createId('fl'),
-      title: `${h.emoji} 已打卡：${h.title}`,
-      body: `计时器已重置，将在 ${h.intervalMinutes} 分钟后再次提醒。`,
-      source: 'health'
-    })
-  }
-
   const handleCopyQuote = async (): Promise<void> => {
     if (!quote) return
     const payload = quote.answer ? `${quote.content}\n答案：${quote.answer}` : quote.content
-    if (await copyQuoteText(payload)) {
+    if (await copyTextToClipboard(payload)) {
       setCopiedQuote(true)
       window.setTimeout(() => setCopiedQuote(false), 1800)
     }
@@ -242,7 +204,9 @@ export default function TodayPage({
           title="点击筛选今日到期事项"
         >
           <div className="stat-top">
-            <span>今日到期</span>
+            <span>
+              {app.stats.completedToday > 0 ? `今日到期 · 已完 ${app.stats.completedToday}` : '今日到期'}
+            </span>
             <div className="stat-icon honey">
               <CalendarClock size={15} />
             </div>
@@ -418,9 +382,14 @@ export default function TodayPage({
 
           <div className="card health-peek-card">
             <div className="section-head" style={{ marginBottom: 8 }}>
-              <h3 style={{ margin: 0 }}>
-                <HeartPulse size={15} color="var(--forest)" /> 健康节律护航
-              </h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0 }}>
+                  <HeartPulse size={15} color="var(--forest)" /> 健康节律护航
+                </h3>
+                {app.stats.todayHealthCheckIns > 0 ? (
+                  <span className="tag accent">今日已打卡 {app.stats.todayHealthCheckIns} 次</span>
+                ) : null}
+              </div>
               <button type="button" className="btn ghost small" onClick={() => go('health')}>
                 管理 ({activeHealthCount}/{app.state.health.length})
               </button>
@@ -440,7 +409,7 @@ export default function TodayPage({
                   type="button"
                   className="btn ghost small"
                   title="完成本次休息并重置计时"
-                  onClick={() => quickCheckInHealth(nextHealth.item)}
+                  onClick={() => app.checkInHealth(nextHealth.item.id)}
                 >
                   <CheckCircle2 size={13} />
                   打卡

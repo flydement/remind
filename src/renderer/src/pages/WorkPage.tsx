@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
+  CalendarDays,
   Check,
   Columns3,
   FastForward,
@@ -20,10 +21,11 @@ import QuickComposer from '../components/QuickComposer'
 import { newWorkItem, type useAppState } from '../state'
 import WorkEditor from '../components/WorkEditor'
 import WorkList from '../components/WorkList'
+import WorkCalendar from '../components/WorkCalendar'
 import ExportExcelModal from '../components/ExportExcelModal'
 
 export type WorkFilter = 'open' | 'doing' | 'today' | 'overdue' | 'done' | 'all'
-type ViewMode = 'list' | 'kanban'
+type ViewMode = 'list' | 'kanban' | 'calendar'
 type SortBy = 'due' | 'priority' | 'created'
 
 interface WorkSection {
@@ -49,7 +51,9 @@ export default function WorkPage({
   app: ReturnType<typeof useAppState>
   initialFilter?: WorkFilter | null
 }) {
-  const [view, setView] = useState<ViewMode>(() => readStored('rian-work-view', ['list', 'kanban'] as const, 'list'))
+  const [view, setView] = useState<ViewMode>(() =>
+    readStored('rian-work-view', ['list', 'kanban', 'calendar'] as const, 'list')
+  )
   const [filter, setFilter] = useState<WorkFilter>(initialFilter ?? 'open')
   const [sortBy, setSortBy] = useState<SortBy>(() =>
     readStored('rian-work-sort', ['due', 'priority', 'created'] as const, 'due')
@@ -326,7 +330,7 @@ export default function WorkPage({
     <>
       <PageHead
         title="工作事项"
-        sub="自然语言快速排期、按时间轴分组扫描，支持列表与可拖拽看板双视图。"
+        sub="自然语言快速排期，支持时间轴列表、可拖拽看板与月历排期三视图切换。"
         right={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button
@@ -342,6 +346,9 @@ export default function WorkPage({
               </button>
               <button type="button" className={view === 'kanban' ? 'on' : ''} onClick={() => setView('kanban')}>
                 <Columns3 size={12} /> 看板
+              </button>
+              <button type="button" className={view === 'calendar' ? 'on' : ''} onClick={() => setView('calendar')}>
+                <CalendarDays size={12} /> 日历
               </button>
             </div>
           </div>
@@ -380,20 +387,24 @@ export default function WorkPage({
               </button>
             ))}
           </div>
-        ) : (
+        ) : view === 'kanban' ? (
           <div className="muted">可直接拖拽卡片跨列流转状态，点击卡片可编辑子步骤与提醒规则。</div>
+        ) : (
+          <div className="muted">点击任意日期查看当天排期，或点击日期格右上角 + 直接为该日建任务。</div>
         )}
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <select
-            className="toolbar-select"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortBy)}
-          >
-            <option value="due">按截止分组</option>
-            <option value="priority">按优先级</option>
-            <option value="created">按最新创建</option>
-          </select>
+          {view !== 'calendar' ? (
+            <select
+              className="toolbar-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortBy)}
+            >
+              <option value="due">按截止分组</option>
+              <option value="priority">按优先级</option>
+              <option value="created">按最新创建</option>
+            </select>
+          ) : null}
 
           <div className="search-wrap">
             <Search size={14} className="search-icon" />
@@ -514,7 +525,7 @@ export default function WorkPage({
             />
           )}
         </div>
-      ) : (
+      ) : view === 'kanban' ? (
         <div className="kanban-grid">
           {(
             [
@@ -588,6 +599,15 @@ export default function WorkPage({
             </div>
           ))}
         </div>
+      ) : (
+        <WorkCalendar
+          items={baseMatched}
+          onCreateOnDate={(date) => {
+            const due = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 18, 0, 0, 0)
+            setEditing(newWorkItem({ dueAt: due.toISOString(), status: 'todo' }))
+          }}
+          {...workListCommonProps}
+        />
       )}
 
       {editing ? (

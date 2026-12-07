@@ -179,6 +179,8 @@ export interface HealthReminder {
   workStart: string
   workEnd: string
   lastFiredAt?: string
+  todayDate?: string
+  todayCount?: number
 }
 
 export interface AppSettings {

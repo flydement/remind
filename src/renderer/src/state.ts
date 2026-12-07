@@ -14,11 +14,13 @@ import { createId } from '@shared/ids'
 import { addDays, isPastDue, isSameDay, nowIso, toLocalDate } from '@shared/time'
 import {
   batchPostponeOverdue,
+  checkInHealthReminder,
   completeWorkItem,
   isDndActive,
   recordFocusMinutes,
   rolloverRepeats,
   snoozeWorkItem,
+  syncHealthWorkHours,
   tickScheduler
 } from '@shared/scheduler'
 import { previewNotifyDate } from '@shared/parser'
@@ -42,12 +44,86 @@ export interface FocusTimerState {
   workId?: string
 }
 
+const FOCUS_STORAGE_KEY = 'rian-focus-session'
+
 const IDLE_FOCUS: FocusTimerState = {
   active: false,
   paused: false,
   mode: 'focus',
   totalSeconds: 25 * 60,
   remainingSeconds: 25 * 60
+}
+
+interface StoredFocusSession {
+  mode: 'focus' | 'break'
+  totalSeconds: number
+  paused: boolean
+  remainingSeconds: number
+  endAt: number | null
+  workId?: string
+}
+
+function loadStoredFocus(): { timer: FocusTimerState; endAt: number | null } {
+  try {
+    const raw = sessionStorage.getItem(FOCUS_STORAGE_KEY)
+    if (!raw) return { timer: IDLE_FOCUS, endAt: null }
+    const data = JSON.parse(raw) as StoredFocusSession
+    if (!data || typeof data.totalSeconds !== 'number' || data.totalSeconds <= 0) {
+      return { timer: IDLE_FOCUS, endAt: null }
+    }
+    if (data.paused) {
+      const rem = Math.max(1, Math.round(data.remainingSeconds || data.totalSeconds))
+      return {
+        timer: {
+          active: true,
+          paused: true,
+          mode: data.mode === 'break' ? 'break' : 'focus',
+          totalSeconds: data.totalSeconds,
+          remainingSeconds: rem,
+          workId: data.workId
+        },
+        endAt: null
+      }
+    }
+    if (typeof data.endAt === 'number' && data.endAt > Date.now() + 1000) {
+      const rem = Math.max(1, Math.ceil((data.endAt - Date.now()) / 1000))
+      return {
+        timer: {
+          active: true,
+          paused: false,
+          mode: data.mode === 'break' ? 'break' : 'focus',
+          totalSeconds: data.totalSeconds,
+          remainingSeconds: rem,
+          workId: data.workId
+        },
+        endAt: data.endAt
+      }
+    }
+    sessionStorage.removeItem(FOCUS_STORAGE_KEY)
+  } catch {
+    // ignore storage errors
+  }
+  return { timer: IDLE_FOCUS, endAt: null }
+}
+
+function saveStoredFocus(timer: FocusTimerState, endAt: number | null): void {
+  try {
+    if (!timer.active) {
+      sessionStorage.removeItem(FOCUS_STORAGE_KEY)
+      return
+    }
+    const payload: StoredFocusSession = {
+      mode: timer.mode,
+      totalSeconds: timer.totalSeconds,
+      paused: timer.paused,
+      remainingSeconds: timer.remainingSeconds,
+      endAt,
+      workId: timer.workId
+    }
+    sessionStorage.setItem(FOCUS_STORAGE_KEY, JSON.stringify(payload))
+  } catch {
+    // ignore storage errors
+  }
 }
 
 const THEME_META_COLOR: Record<ThemeMode, string> = Object.fromEntries(
@@ -131,10 +207,14 @@ export function useAppState() {
   const [now, setNow] = useState<Date>(() => new Date())
   const [flash, setFlash] = useState<FlashMessage | null>(null)
   const [reminderQueue, setReminderQueue] = useState<NotifyEvent[]>([])
-  const [focusTimer, setFocusTimer] = useState<FocusTimerState>(IDLE_FOCUS)
+  const initialFocusRef = useRef<{ timer: FocusTimerState; endAt: number | null } | null>(null)
+  if (initialFocusRef.current === null) {
+    initialFocusRef.current = loadStoredFocus()
+  }
+  const [focusTimer, setFocusTimer] = useState<FocusTimerState>(initialFocusRef.current.timer)
   const focusTimerRef = useRef(focusTimer)
   focusTimerRef.current = focusTimer
-  const focusEndAtRef = useRef<number | null>(null)
+  const focusEndAtRef = useRef<number | null>(initialFocusRef.current.endAt)
   const [notifyPerm, setNotifyPerm] = useState<NotificationPermission>(
     typeof Notification === 'undefined' ? 'denied' : Notification.permission
   )
@@ -258,15 +338,18 @@ export function useAppState() {
       unlockNotifySound()
       const mins = Math.max(1, minutes ?? stateRef.current.settings.focusMinutesDefault ?? 25)
       const totalSeconds = mins * 60
-      focusEndAtRef.current = Date.now() + totalSeconds * 1000
-      setFocusTimer({
+      const endAt = Date.now() + totalSeconds * 1000
+      focusEndAtRef.current = endAt
+      const next: FocusTimerState = {
         active: true,
         paused: false,
         mode,
         totalSeconds,
         remainingSeconds: totalSeconds,
         workId
-      })
+      }
+      setFocusTimer(next)
+      saveStoredFocus(next, endAt)
       if (mode === 'focus' && workId) {
         patch((s) => ({
           ...s,
@@ -289,10 +372,41 @@ export function useAppState() {
           ? Math.max(1, Math.round((focusEndAtRef.current - Date.now()) / 1000))
           : prev.remainingSeconds
         focusEndAtRef.current = null
-        return { ...prev, paused: true, remainingSeconds: rem }
+        const next = { ...prev, paused: true, remainingSeconds: rem }
+        saveStoredFocus(next, null)
+        return next
       }
-      focusEndAtRef.current = Date.now() + prev.remainingSeconds * 1000
-      return { ...prev, paused: false }
+      const endAt = Date.now() + prev.remainingSeconds * 1000
+      focusEndAtRef.current = endAt
+      const next = { ...prev, paused: false }
+      saveStoredFocus(next, endAt)
+      return next
+    })
+  }, [])
+
+  const extendFocus = useCallback((extraMinutes = 5) => {
+    const extraSec = Math.max(1, Math.round(extraMinutes)) * 60
+    setFocusTimer((prev) => {
+      if (!prev.active) return prev
+      if (!prev.paused && focusEndAtRef.current) {
+        const nextEndAt = focusEndAtRef.current + extraSec * 1000
+        focusEndAtRef.current = nextEndAt
+        const rem = Math.max(1, Math.ceil((nextEndAt - Date.now()) / 1000))
+        const next = {
+          ...prev,
+          totalSeconds: prev.totalSeconds + extraSec,
+          remainingSeconds: rem
+        }
+        saveStoredFocus(next, nextEndAt)
+        return next
+      }
+      const next = {
+        ...prev,
+        totalSeconds: prev.totalSeconds + extraSec,
+        remainingSeconds: prev.remainingSeconds + extraSec
+      }
+      saveStoredFocus(next, null)
+      return next
     })
   }, [])
 
@@ -301,6 +415,7 @@ export function useAppState() {
     const endAt = focusEndAtRef.current
     focusEndAtRef.current = null
     setFocusTimer(IDLE_FOCUS)
+    saveStoredFocus(IDLE_FOCUS, null)
 
     if (!cur.active || cur.mode !== 'focus') return
     const rem = !cur.paused && endAt ? Math.max(0, Math.round((endAt - Date.now()) / 1000)) : cur.remainingSeconds
@@ -338,6 +453,7 @@ export function useAppState() {
         ? stateRef.current.workItems.find((w) => w.id === targetWorkId)?.title
         : undefined
       setFocusTimer(IDLE_FOCUS)
+      saveStoredFocus(IDLE_FOCUS, null)
       playFocusChime(stateRef.current.settings.sound)
 
       if (finishedMode === 'focus') {
@@ -707,6 +823,7 @@ export function useAppState() {
       const target = stateRef.current.workItems.find((w) => w.id === workId)
       if (!target || target.status === 'done') return
       const prevDue = target.dueAt
+      const prevNotify = target.notify
       const nowRef = new Date()
       const baseDay = isPastDue(target.dueAt, nowRef)
         ? new Date(nowRef.getFullYear(), nowRef.getMonth(), nowRef.getDate(), 18, 0, 0, 0)
@@ -735,7 +852,9 @@ export function useAppState() {
         onAction: () => {
           patch((s) => ({
             ...s,
-            workItems: s.workItems.map((w) => (w.id === workId ? { ...w, dueAt: prevDue } : w))
+            workItems: s.workItems.map((w) =>
+              w.id === workId ? { ...w, dueAt: prevDue, notify: prevNotify } : w
+            )
           }))
           setFlash(null)
         }
@@ -743,6 +862,43 @@ export function useAppState() {
     },
     [patch]
   )
+
+  const checkInHealth = useCallback(
+    (healthId: string) => {
+      const target = stateRef.current.health.find((h) => h.id === healthId)
+      if (!target) return
+      const { state: next, count } = checkInHealthReminder(stateRef.current, healthId, new Date())
+      if (next === stateRef.current) return
+      void persist(next)
+      setFlash({
+        id: createId('fl'),
+        title: `${target.emoji} 已打卡：${target.title}（今日第 ${count} 次）`,
+        body: `计时器已重置，将在 ${target.intervalMinutes} 分钟后再次提醒。`,
+        source: 'health'
+      })
+    },
+    [persist]
+  )
+
+  const syncHealthHours = useCallback(() => {
+    const { state: next, updated } = syncHealthWorkHours(stateRef.current)
+    if (!updated) {
+      setFlash({
+        id: createId('fl'),
+        title: '健康节律时段已是最新',
+        body: `全部节律均与全局工作时段（${stateRef.current.settings.workStart}–${stateRef.current.settings.workEnd}）保持一致。`,
+        source: 'health'
+      })
+      return
+    }
+    void persist(next)
+    setFlash({
+      id: createId('fl'),
+      title: `已同步 ${updated} 项健康节律的工作时段`,
+      body: `统一更新为 ${stateRef.current.settings.workStart}–${stateRef.current.settings.workEnd}。`,
+      source: 'health'
+    })
+  }, [persist])
 
   const shuffleQuote = useCallback(() => {
     const s = stateRef.current.quoteSettings
@@ -842,9 +998,15 @@ export function useAppState() {
     const doing = open.filter((w) => w.status === 'doing')
     const dueToday = open.filter((w) => isSameDay(new Date(w.dueAt), now))
     const overdue = open.filter((w) => isPastDue(w.dueAt, now))
+    const doneItems = state.workItems.filter((w) => w.status === 'done')
+    const completedToday = doneItems.filter((w) => w.completedAt && isSameDay(new Date(w.completedAt), now)).length
     const todayStr = toLocalDate(now)
     const todayFocusMinutes =
       state.focusStats?.todayDate === todayStr ? state.focusStats.todayMinutes : 0
+    const todayHealthCheckIns = state.health.reduce(
+      (acc, h) => acc + (h.todayDate === todayStr ? (h.todayCount ?? 0) : 0),
+      0
+    )
     const unreadInbox = state.inbox.filter((n) => !n.read).length
     const dndActive = isDndActive(state.settings, now)
     return {
@@ -852,13 +1014,15 @@ export function useAppState() {
       doing: doing.length,
       dueToday: dueToday.length,
       overdue: overdue.length,
-      done: state.workItems.filter((w) => w.status === 'done').length,
+      done: doneItems.length,
+      completedToday,
       todayFocusMinutes,
       totalFocusMinutes: state.focusStats?.totalMinutes ?? 0,
+      todayHealthCheckIns,
       unreadInbox,
       dndActive
     }
-  }, [state.workItems, state.focusStats, state.inbox, state.settings, now])
+  }, [state.workItems, state.focusStats, state.health, state.inbox, state.settings, now])
 
   return {
     state,
@@ -873,6 +1037,7 @@ export function useAppState() {
     defaultFocusMinutes: state.settings.focusMinutesDefault ?? 25,
     startFocus,
     pauseResumeFocus,
+    extendFocus,
     stopFocus,
     reminder: reminderQueue[0] ?? null,
     dismissReminder,
@@ -894,6 +1059,8 @@ export function useAppState() {
     clearCompletedWork,
     postponeOverdue,
     postponeWorkItem,
+    checkInHealth,
+    syncHealthHours,
     deleteReport,
     loadDemoWork,
     shuffleQuote,

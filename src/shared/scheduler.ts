@@ -312,3 +312,38 @@ export function recordFocusMinutes(
     : state.workItems
   return { ...state, focusStats, workItems }
 }
+
+export function checkInHealthReminder(
+  state: AppState,
+  healthId: string,
+  now = new Date()
+): { state: AppState; count: number } {
+  const today = toLocalDate(now)
+  const at = now.toISOString()
+  let nextCount = 0
+  let found = false
+  const health = state.health.map((h) => {
+    if (h.id !== healthId) return h
+    found = true
+    nextCount = (h.todayDate === today ? (h.todayCount ?? 0) : 0) + 1
+    return {
+      ...h,
+      lastFiredAt: at,
+      todayDate: today,
+      todayCount: nextCount
+    }
+  })
+  return found ? { state: { ...state, health }, count: nextCount } : { state, count: 0 }
+}
+
+export function syncHealthWorkHours(state: AppState): { state: AppState; updated: number } {
+  const { workStart, workEnd } = state.settings
+  let updated = 0
+  const health = state.health.map((h) => {
+    if (h.workStart === workStart && h.workEnd === workEnd) return h
+    updated++
+    return { ...h, workStart, workEnd }
+  })
+  return updated > 0 ? { state: { ...state, health }, updated } : { state, updated: 0 }
+}
+

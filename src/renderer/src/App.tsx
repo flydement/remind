@@ -282,7 +282,14 @@ export default function App() {
                     {app.focusTimer.paused ? <Play size={12} /> : <Pause size={12} />}
                     {app.focusTimer.paused ? '继续' : '暂停'}
                   </button>
-                  <button className="mini-btn ghost" onClick={app.stopFocus}>
+                  <button
+                    className="mini-btn ghost"
+                    onClick={() => app.extendFocus(5)}
+                    title="延长当前计时 5 分钟"
+                  >
+                    +5m
+                  </button>
+                  <button className="mini-btn ghost" onClick={app.stopFocus} title="结束本次计时">
                     <Square size={11} />
                     结束
                   </button>
@@ -445,6 +452,69 @@ export default function App() {
         </header>
 
         <div className="page-wrap" key={page}>
+          {app.focusTimer.active ? (
+            <div className="focus-live-bar" role="region" aria-label="当前专注计时">
+              <div className="focus-live-main">
+                <span className={`tag ${app.focusTimer.mode === 'focus' ? 'primary' : 'accent'}`}>
+                  <Timer size={12} />
+                  {app.focusTimer.paused
+                    ? '已暂停'
+                    : app.focusTimer.mode === 'focus'
+                      ? '专注中'
+                      : '休息中'}
+                </span>
+                <strong className="focus-live-clock">
+                  {pad2(focusMin)}:{pad2(focusSec)}
+                </strong>
+                {focusWork ? (
+                  <button
+                    type="button"
+                    className="focus-live-task"
+                    title={`点击查看或编辑：${focusWork.title}`}
+                    onClick={() => setGlobalEditing(focusWork)}
+                  >
+                    {focusWork.title}
+                  </button>
+                ) : (
+                  <span className="muted">沉浸计时 · 已完成 {focusPct}%</span>
+                )}
+              </div>
+              <div className="focus-live-actions">
+                <button type="button" className="btn ghost small" onClick={app.pauseResumeFocus}>
+                  {app.focusTimer.paused ? <Play size={12} /> : <Pause size={12} />}
+                  {app.focusTimer.paused ? '继续' : '暂停'}
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => app.extendFocus(5)}
+                  title="延长 5 分钟"
+                >
+                  +5m
+                </button>
+                {focusWork && focusWork.status !== 'done' ? (
+                  <button
+                    type="button"
+                    className="btn forest small"
+                    onClick={() => {
+                      app.setWorkStatus(focusWork.id, 'done')
+                      app.stopFocus()
+                    }}
+                  >
+                    <Check size={12} />
+                    完成事项
+                  </button>
+                ) : null}
+                <button type="button" className="btn ghost small" onClick={app.stopFocus}>
+                  <Square size={11} />
+                  结束
+                </button>
+              </div>
+              <div className="focus-live-progress" aria-hidden="true">
+                <div style={{ width: `${focusPct}%` }} />
+              </div>
+            </div>
+          ) : null}
           {page === 'today' && <TodayPage app={app} go={setPage} goWorkWithFilter={goWorkWithFilter} />}
           {page === 'work' && <WorkPage app={app} initialFilter={workFilter} />}
           {page === 'reports' && <ReportsPage app={app} />}
