@@ -33,8 +33,7 @@ import type { ReportPeriodFilter } from '@shared/reports'
 import { pad2, weekdayCn } from '@shared/time'
 import { useAppState } from './state'
 import { setBaseTitle } from './notify'
-import logoSvg from './assets/logo.svg'
-import pinkCatAvatar from './assets/pink-cat-avatar.svg'
+import { getThemeLogo } from './themeAssets'
 import pinkCatPeeker from './assets/pink-cat-peeker.svg'
 import pinkCatCorner from './assets/pink-cat-corner.svg'
 import guangshengLogo from './assets/guangsheng-logo.png'
@@ -265,7 +264,7 @@ export default function App() {
 
   const focusPresets = Array.from(new Set([15, app.defaultFocusMinutes, 45])).sort((a, b) => a - b)
   const ThemeIcon = THEME_ICON[app.theme] ?? Sun
-  const activeLogo = custom?.logoImage || (isGuangsheng ? guangshengLogo : isPinkCat ? pinkCatAvatar : logoSvg)
+  const activeLogo = custom?.logoImage || getThemeLogo(app.theme)
   const pinkCatMood = app.focusTimer.active
     ? app.focusTimer.mode === 'focus'
       ? '专注中，喵喵陪你冲刺~'

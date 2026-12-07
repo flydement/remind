@@ -1,4 +1,4 @@
-import type { AppState, HealthReminder, NotifyEvent, QuoteItem, WorkItem } from './types'
+import { normalizeNotifyTimes, type AppState, type HealthReminder, type NotifyEvent, type QuoteItem, type WorkItem } from './types'
 import { createId } from './ids'
 import { notifyAtFor } from './defaults'
 import { addDays, addMonthsClamped, inWorkHours, isPastDue, isSameDay, nextWorkday, parseHm, toLocalDate } from './time'
@@ -27,18 +27,17 @@ function shouldFireWork(item: WorkItem, now: Date): boolean {
   }
 
   const due = new Date(item.dueAt)
-  const start = notifyAtFor(item.dueAt, item.notify.advanceDays, item.notify.time)
+  const slots = normalizeNotifyTimes(item.notify.times, item.notify.time)
+  const firstSlot = slots[0]
+  const start = notifyAtFor(item.dueAt, item.notify.advanceDays, firstSlot)
   if (now.getTime() < start.getTime()) return false
   if (now.getTime() > due.getTime() + 12 * 3600 * 1000) return false
 
-  const { h, m } = parseHm(item.notify.time)
-  const atMinutes = h * 60 + m
   const nowMinutes = now.getHours() * 60 + now.getMinutes()
-
-  if (item.notify.frequency === 'once') {
-    if (item.notify.lastFiredAt) return false
-    return isSameDay(now, start) && nowMinutes >= atMinutes
-  }
+  const slotMinutes = slots.map((tm) => {
+    const { h, m } = parseHm(tm)
+    return h * 60 + m
+  })
 
   if (item.notify.frequency === 'hourly') {
     if (item.notify.lastFiredAt && now.getTime() - new Date(item.notify.lastFiredAt).getTime() < 55 * 60 * 1000) {
@@ -48,14 +47,33 @@ function shouldFireWork(item: WorkItem, now: Date): boolean {
     return now >= start && now.getTime() <= end
   }
 
-  if (item.notify.frequency === 'weekdays') {
-    if (!WEEKDAY.includes(now.getDay())) return false
-    if (firedToday(item.notify.lastFiredAt, now)) return false
-    return nowMinutes >= atMinutes
+  // Find the latest scheduled slot today that has arrived (<= nowMinutes)
+  let latestReachedSlot = -1
+  for (const m of slotMinutes) {
+    if (m <= nowMinutes) latestReachedSlot = m
+  }
+  if (latestReachedSlot < 0) return false
+
+  const alreadyFiredLatestSlotToday = (): boolean => {
+    if (!item.notify.lastFiredAt) return false
+    const last = new Date(item.notify.lastFiredAt)
+    if (!isSameDay(last, now)) return false
+    const lastMinutes = last.getHours() * 60 + last.getMinutes()
+    return lastMinutes >= latestReachedSlot
   }
 
-  if (firedToday(item.notify.lastFiredAt, now)) return false
-  return nowMinutes >= atMinutes && now >= start
+  if (item.notify.frequency === 'once') {
+    if (!isSameDay(now, start)) return false
+    if (item.notify.lastFiredAt && !isSameDay(new Date(item.notify.lastFiredAt), now)) return false
+    return !alreadyFiredLatestSlotToday()
+  }
+
+  if (item.notify.frequency === 'weekdays') {
+    if (!WEEKDAY.includes(now.getDay())) return false
+    return !alreadyFiredLatestSlotToday()
+  }
+
+  return now >= start && !alreadyFiredLatestSlotToday()
 }
 
 function shouldFireQuote(state: AppState, now: Date): QuoteItem | null {
@@ -194,7 +212,8 @@ export function nextWorkNotifyAt(item: WorkItem): Date | null {
     const snoozed = new Date(item.notify.snoozedUntil)
     if (Number.isFinite(snoozed.getTime())) return snoozed
   }
-  return notifyAtFor(item.dueAt, item.notify.advanceDays, item.notify.time)
+  const slots = normalizeNotifyTimes(item.notify.times, item.notify.time)
+  return notifyAtFor(item.dueAt, item.notify.advanceDays, slots[0])
 }
 
 export function snoozeWorkItem(state: AppState, workId: string, minutes: number, now = new Date()): AppState {

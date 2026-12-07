@@ -413,6 +413,8 @@ body { overflow: hidden; }
 }
 
 .app {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: var(--sidebar) 1fr;
   height: 100%;
@@ -4039,7 +4041,7 @@ a:focus-visible,
 .custom-bg-layer {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   pointer-events: none;
   overflow: hidden;
   background: var(--bg);
@@ -4057,13 +4059,20 @@ a:focus-visible,
 .custom-bg-scrim {
   position: absolute;
   inset: 0;
-  background: var(--custom-bg-scrim, rgba(255, 255, 255, 0.66));
+  background: var(--custom-bg-scrim, rgba(255, 255, 255, 0.42));
   transition: background-color 0.2s var(--ease);
 }
 
 [data-has-bg="1"],
-[data-has-bg="1"] body {
-  background: transparent;
+[data-has-bg="1"] body,
+[data-has-bg="1"] #root,
+[data-has-bg="1"] .app {
+  background: transparent !important;
+}
+[data-has-bg="1"] .sidebar,
+[data-has-bg="1"] .main {
+  position: relative;
+  z-index: 1;
 }
 [data-has-bg="1"] .main {
   background: transparent !important;

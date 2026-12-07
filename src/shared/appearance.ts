@@ -331,7 +331,7 @@ export function sanitizeCustomAppearance(raw: unknown): CustomAppearance | undef
   if (sidebarColor) out.sidebarColor = sidebarColor
 
   if (isSafeImageSrc(src.bgImage)) out.bgImage = src.bgImage.trim()
-  const bgOverlay = clampNum(src.bgOverlay, 0.15, 0.95)
+  const bgOverlay = clampNum(src.bgOverlay, 0, 0.95)
   if (bgOverlay !== undefined) out.bgOverlay = Math.round(bgOverlay * 100) / 100
 
   const bgBlur = clampNum(src.bgBlur, 0, 20)
@@ -413,9 +413,9 @@ export function buildAppearanceCssVars(
   }
 
   if (custom.bgImage && isSafeImageSrc(custom.bgImage)) {
-    const overlay = custom.bgOverlay ?? (isDark ? 0.68 : 0.66)
+    const overlay = custom.bgOverlay ?? (isDark ? 0.56 : 0.42)
     const blur = custom.bgBlur ?? 0
-    const cardOp = custom.cardOpacity ?? 0.9
+    const cardOp = custom.cardOpacity ?? 0.88
     const scrimBase = bg ?? (isDark ? '#0b1120' : '#ffffff')
     vars['--custom-bg-scrim'] = rgbaFromHex(scrimBase, overlay)
     vars['--custom-bg-blur'] = `${blur}px`

@@ -139,9 +139,43 @@ export interface WorkNotify {
   enabled: boolean
   advanceDays: number
   time: string
+  /** Optional multiple reminder times per day (e.g. ['09:00', '14:00', '17:30']). When omitted or length <= 1, `time` is used. */
+  times?: string[]
   frequency: NotifyFrequency
   lastFiredAt?: string
   snoozedUntil?: string
+}
+
+const VALID_HM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+export function normalizeNotifyTimes(times: string[] | undefined, fallbackTime = '09:00'): string[] {
+  const safeFallback = VALID_HM_RE.test(fallbackTime) ? fallbackTime : '09:00'
+  if (!Array.isArray(times) || times.length === 0) return [safeFallback]
+  const unique = Array.from(new Set(times.filter((t) => typeof t === 'string' && VALID_HM_RE.test(t)))).sort()
+  return unique.length > 0 ? unique : [safeFallback]
+}
+
+export function buildDefaultNotifyTimes(baseTime: string, count: number): string[] {
+  const safeBase = VALID_HM_RE.test(baseTime) ? baseTime : '09:00'
+  const target = Math.max(1, Math.min(4, Math.round(count)))
+  if (target === 1) return [safeBase]
+  const presetsByCount: Record<number, string[]> = {
+    2: ['09:30', '15:30'],
+    3: ['09:30', '14:00', '17:30'],
+    4: ['09:00', '11:30', '14:30', '17:30']
+  }
+  const pool = presetsByCount[target] ?? ['09:30', '15:30']
+  const result = [safeBase]
+  for (const candidate of pool) {
+    if (result.length >= target) break
+    if (!result.includes(candidate)) result.push(candidate)
+  }
+  const extra = ['09:00', '11:00', '14:00', '16:30', '18:00']
+  for (const candidate of extra) {
+    if (result.length >= target) break
+    if (!result.includes(candidate)) result.push(candidate)
+  }
+  return result.sort()
 }
 
 export interface WorkItem {

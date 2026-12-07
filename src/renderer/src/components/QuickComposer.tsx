@@ -132,7 +132,7 @@ export default function QuickComposer({
 
   const dueStr = toLocalDate(new Date(effectiveDueAt))
   const notifyStr = effectiveNotifyEnabled
-    ? previewNotifyDate(effectiveDueAt, parsed.notify.advanceDays, parsed.notify.time, parsed.notify.frequency)
+    ? previewNotifyDate(effectiveDueAt, parsed.notify.advanceDays, parsed.notify.time, parsed.notify.frequency, parsed.notify.times)
     : '不提醒'
   const showOnboardingSamples = app.state.workItems.length === 0
 

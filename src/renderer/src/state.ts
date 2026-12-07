@@ -29,6 +29,7 @@ import {
 } from '@shared/scheduler'
 import { previewNotifyDate } from '@shared/parser'
 import { playFocusChime, showSystemNotify, unlockNotifySound } from './notify'
+import { getThemeLogo } from './themeAssets'
 
 export interface FlashMessage {
   id: string
@@ -123,7 +124,8 @@ function mergeWorkItem(s: AppState, item: WorkItem): WorkItem[] {
         prev.notify.enabled !== item.notify.enabled ||
         prev.notify.advanceDays !== item.notify.advanceDays ||
         prev.notify.time !== item.notify.time ||
-        prev.notify.frequency !== item.notify.frequency)
+        prev.notify.frequency !== item.notify.frequency ||
+        JSON.stringify(prev.notify.times ?? []) !== JSON.stringify(item.notify.times ?? []))
   )
   const clean = scheduleChanged
     ? { ...item, notify: { ...item.notify, lastFiredAt: undefined, snoozedUntil: undefined } }
@@ -178,12 +180,17 @@ export function useAppState() {
       meta.setAttribute('content', customAppearance?.accentColor ?? THEME_META_COLOR[theme])
     }
 
+    const activeIcon = customAppearance?.logoImage || getThemeLogo(theme)
     const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
     if (favicon) {
       if (defaultFaviconRef.current === null) {
         defaultFaviconRef.current = favicon.getAttribute('href') ?? ''
       }
-      favicon.href = customAppearance?.logoImage || defaultFaviconRef.current
+      favicon.href = activeIcon || defaultFaviconRef.current
+    }
+    const appleIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')
+    if (appleIcon && activeIcon) {
+      appleIcon.href = activeIcon
     }
   }, [theme, customAppearance])
 
@@ -1064,7 +1071,7 @@ export function useAppState() {
         subtasks: item.subtasks ?? []
       }
       const dueHint = normalized.notify.enabled
-        ? `提醒安排：${previewNotifyDate(normalized.dueAt, normalized.notify.advanceDays, normalized.notify.time, normalized.notify.frequency)}。`
+        ? `提醒安排：${previewNotifyDate(normalized.dueAt, normalized.notify.advanceDays, normalized.notify.time, normalized.notify.frequency, normalized.notify.times)}。`
         : '已关闭该事项的定时提醒。'
       const ev: NotifyEvent = {
         id: createId('nt'),

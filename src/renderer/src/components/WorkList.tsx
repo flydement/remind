@@ -168,7 +168,7 @@ export default function WorkList({
                 {w.notify.snoozedUntil ? <span>· 延后至 {formatDateTimeCn(w.notify.snoozedUntil)}</span> : null}
                 {w.notify.enabled && !w.notify.snoozedUntil && !isDone ? (
                   <span>
-                    · 提醒 {previewNotifyDate(w.dueAt, w.notify.advanceDays, w.notify.time, w.notify.frequency)}
+                    · 提醒 {previewNotifyDate(w.dueAt, w.notify.advanceDays, w.notify.time, w.notify.frequency, w.notify.times)}
                   </span>
                 ) : null}
                 {w.focusMinutes ? <span>· 已专注 {w.focusMinutes}m</span> : null}

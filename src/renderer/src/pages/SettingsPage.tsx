@@ -23,9 +23,7 @@ import {
   isSafeImageSrc
 } from '@shared/appearance'
 import { toLocalDate } from '@shared/time'
-import logoSvg from '../assets/logo.svg'
-import pinkCatAvatar from '../assets/pink-cat-avatar.svg'
-import guangshengLogo from '../assets/guangsheng-logo.png'
+import { getThemeLogo } from '../themeAssets'
 import PageHead from '../components/PageHead'
 import type { useAppState } from '../state'
 import { processUploadedLogo, processUploadedWallpaper } from '../utils/imageUpload'
@@ -48,8 +46,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
   const activeThemeObj = THEME_OPTIONS.find((t) => t.id === app.theme) ?? THEME_OPTIONS[0]
   const defaultSidebarHex = DEFAULT_SIDEBAR_COLOR[app.theme] ?? '#eef2f7'
   const isCustomized = hasCustomAppearance(custom)
-  const previewLogo =
-    custom?.logoImage || (app.theme === 'guangsheng' ? guangshengLogo : app.theme === 'pinkcat' ? pinkCatAvatar : logoSvg)
+  const previewLogo = custom?.logoImage || getThemeLogo(app.theme)
   const previewBrandName = custom?.brandName || (app.theme === 'guangsheng' ? '广晟工作助手' : '小猫工作助手')
   const previewBrandSub =
     custom?.brandSubtitle ||
@@ -139,9 +136,9 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
     setAppearMsg({ ok: true, text: '已应用自定义 Logo 链接。' })
   }
 
-  const currentOverlay = Math.round((custom?.bgOverlay ?? (app.theme === 'dark' ? 0.68 : 0.66)) * 100)
+  const currentOverlay = Math.round((custom?.bgOverlay ?? (app.theme === 'dark' ? 0.56 : 0.42)) * 100)
   const currentBlur = custom?.bgBlur ?? 0
-  const currentCardOpacity = Math.round((custom?.cardOpacity ?? 0.9) * 100)
+  const currentCardOpacity = Math.round((custom?.cardOpacity ?? 0.88) * 100)
 
   return (
     <>
@@ -207,13 +204,11 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                                 : undefined
                       }}
                     >
-                      {isGuangsheng ? (
-                        <img className="theme-mini-brand" src={guangshengLogo} alt="" />
-                      ) : isPinkCat ? (
-                        <img className="theme-mini-cat" src={pinkCatAvatar} alt="" />
-                      ) : (
-                        <span className="theme-mini-pill" style={{ background: t.colors[2] }} />
-                      )}
+                      <img
+                        className={isGuangsheng ? 'theme-mini-brand' : 'theme-mini-cat'}
+                        src={getThemeLogo(t.id)}
+                        alt=""
+                      />
                       <span
                         className="theme-mini-line"
                         style={{
@@ -473,7 +468,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
                     <span>遮罩浓度</span>
                     <input
                       type="range"
-                      min={20}
+                      min={0}
                       max={92}
                       value={currentOverlay}
                       onChange={(e) => app.updateAppearance({ bgOverlay: Number(e.target.value) / 100 })}

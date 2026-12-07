@@ -21,44 +21,57 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|svg|avif|jfif)$/i
+
+function isImageFile(file: File): boolean {
+  return file.type.startsWith('image/') || IMAGE_EXT_RE.test(file.name || '')
+}
+
 export async function processUploadedWallpaper(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) {
+  if (!isImageFile(file)) {
     throw new Error('请选择图片文件（JPG / PNG / WebP / SVG）')
   }
   const rawUrl = await readFileAsDataUrl(file)
-  if (file.type === 'image/svg+xml' && rawUrl.length < 300_000) {
+  if ((file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '')) && rawUrl.length < 300_000) {
     return rawUrl
   }
   const img = await loadImage(rawUrl)
-  const maxSide = 1600
-  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1))
-  const w = Math.max(1, Math.round(img.naturalWidth * scale))
-  const h = Math.max(1, Math.round(img.naturalHeight * scale))
+  const natW = img.naturalWidth || img.width || 1200
+  const natH = img.naturalHeight || img.height || 800
 
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return rawUrl
-  ctx.drawImage(img, 0, 0, w, h)
+  for (const [maxSide, quality] of [
+    [1600, 0.82],
+    [1280, 0.74],
+    [960, 0.66]
+  ] as const) {
+    const scale = Math.min(1, maxSide / Math.max(natW, natH, 1))
+    const w = Math.max(1, Math.round(natW * scale))
+    const h = Math.max(1, Math.round(natH * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return rawUrl
+    ctx.drawImage(img, 0, 0, w, h)
 
-  const webp = canvas.toDataURL('image/webp', 0.8)
-  if (webp.startsWith('data:image/webp') && webp.length < 950_000) {
-    return webp
+    const webp = canvas.toDataURL('image/webp', quality)
+    if (webp.startsWith('data:image/webp') && webp.length < 1_100_000) {
+      return webp
+    }
+    const jpeg = canvas.toDataURL('image/jpeg', quality)
+    if (jpeg.length < 1_200_000) {
+      return jpeg
+    }
   }
-  const jpeg = canvas.toDataURL('image/jpeg', 0.78)
-  if (jpeg.length > 1_400_000) {
-    return canvas.toDataURL('image/jpeg', 0.62)
-  }
-  return jpeg
+  return rawUrl.slice(0, 1_900_000)
 }
 
 export async function processUploadedLogo(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) {
+  if (!isImageFile(file)) {
     throw new Error('请选择图片文件（PNG / JPG / WebP / SVG）')
   }
   const rawUrl = await readFileAsDataUrl(file)
-  if (file.type === 'image/svg+xml' && rawUrl.length < 180_000) {
+  if ((file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '')) && rawUrl.length < 180_000) {
     return rawUrl
   }
   const img = await loadImage(rawUrl)

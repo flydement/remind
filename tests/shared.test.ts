@@ -585,3 +585,62 @@ test('scheduler: sanitizeInbox deduplicates IDs, normalizes invalid sources, and
   }))
   assert.equal(sanitizeInbox(huge).length, 100)
 })
+
+test('notify times: parses and schedules multiple daily reminders (2-3 times/day) without duplicate fires', () => {
+  const ref = new Date(2026, 11, 7, 8, 0, 0)
+  const draft = parseWorkText('提交年度总结 截止2026年12月10日 从今天开始每天提醒3次', ref)
+  assert.equal(draft.notify.frequency, 'daily')
+  assert.equal(draft.notify.times?.length, 3)
+
+  const due = new Date(2026, 11, 10, 18, 0, 0).toISOString()
+  let state: AppState = {
+    ...EMPTY_STATE,
+    workItems: [
+      {
+        id: 'wk_multi',
+        title: '多时段测试任务',
+        notes: '',
+        dueAt: due,
+        createdAt: ref.toISOString(),
+        updatedAt: ref.toISOString(),
+        status: 'todo',
+        notify: {
+          enabled: true,
+          advanceDays: 3,
+          time: '09:00',
+          times: ['09:00', '14:00', '17:30'],
+          frequency: 'daily'
+        },
+        repeat: 'none',
+        tags: []
+      }
+    ]
+  }
+
+  // Before first slot -> 0 events
+  let r = tickScheduler(state, new Date(2026, 11, 7, 8, 50, 0))
+  assert.equal(r.events.length, 0)
+
+  // First slot 09:00 -> fires once
+  r = tickScheduler(r.state, new Date(2026, 11, 7, 9, 5, 0))
+  assert.equal(r.events.length, 1)
+  state = r.state
+
+  // Still in first slot at 11:00 -> should NOT fire again
+  r = tickScheduler(state, new Date(2026, 11, 7, 11, 0, 0))
+  assert.equal(r.events.length, 0)
+
+  // Second slot 14:00 -> fires second time
+  r = tickScheduler(r.state, new Date(2026, 11, 7, 14, 2, 0))
+  assert.equal(r.events.length, 1)
+  state = r.state
+
+  // Third slot 17:30 -> fires third time
+  r = tickScheduler(state, new Date(2026, 11, 7, 17, 35, 0))
+  assert.equal(r.events.length, 1)
+  state = r.state
+
+  // After third slot at 18:00 -> should NOT fire again
+  r = tickScheduler(state, new Date(2026, 11, 7, 18, 0, 0))
+  assert.equal(r.events.length, 0)
+})

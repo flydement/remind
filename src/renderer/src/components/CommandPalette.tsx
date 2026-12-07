@@ -304,7 +304,7 @@ export default function CommandPalette({
       const draft = parseWorkText(rawQ, app.now)
       const dueStr = toLocalDate(new Date(draft.dueAt))
       const notifyHint = draft.notify.enabled
-        ? previewNotifyDate(draft.dueAt, draft.notify.advanceDays, draft.notify.time, draft.notify.frequency)
+        ? previewNotifyDate(draft.dueAt, draft.notify.advanceDays, draft.notify.time, draft.notify.frequency, draft.notify.times)
         : '不提醒'
       const quickCreateEntry: CommandEntry = {
         id: 'act-quick-parse-create',

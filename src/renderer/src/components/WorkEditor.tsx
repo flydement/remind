@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Pin, Play, Plus, Trash2, X } from 'lucide-react'
 import {
+  buildDefaultNotifyTimes,
+  normalizeNotifyTimes,
   normalizePriority,
   type NotifyFrequency,
   type RepeatRule,
@@ -85,10 +87,49 @@ export default function WorkEditor({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, onSave, draft])
 
-  const preview = useMemo(
-    () => previewNotifyDate(draft.dueAt, draft.notify.advanceDays, draft.notify.time, draft.notify.frequency),
-    [draft.dueAt, draft.notify.advanceDays, draft.notify.time, draft.notify.frequency]
+  const notifySlots = useMemo(
+    () => normalizeNotifyTimes(draft.notify.times, draft.notify.time),
+    [draft.notify.times, draft.notify.time]
   )
+
+  const preview = useMemo(
+    () =>
+      previewNotifyDate(
+        draft.dueAt,
+        draft.notify.advanceDays,
+        draft.notify.time,
+        draft.notify.frequency,
+        draft.notify.times
+      ),
+    [draft.dueAt, draft.notify.advanceDays, draft.notify.time, draft.notify.frequency, draft.notify.times]
+  )
+
+  const setDailyNotifyCount = (count: number): void => {
+    const nextTimes = buildDefaultNotifyTimes(notifySlots[0] || draft.notify.time || '09:00', count)
+    setDraft({
+      ...draft,
+      notify: {
+        ...draft.notify,
+        time: nextTimes[0],
+        times: count > 1 ? nextTimes : undefined
+      }
+    })
+  }
+
+  const updateNotifySlot = (index: number, value: string): void => {
+    if (!value) return
+    const next = [...notifySlots]
+    next[index] = value
+    const normalized = normalizeNotifyTimes(next, value)
+    setDraft({
+      ...draft,
+      notify: {
+        ...draft.notify,
+        time: normalized[0],
+        times: normalized.length > 1 ? normalized : undefined
+      }
+    })
+  }
 
   const suggestedTags = useMemo(() => {
     if (!app) return []
@@ -523,43 +564,96 @@ export default function WorkEditor({
                 />
               </div>
               <div className="field">
-                <label>提醒时刻</label>
-                <input
-                  type="time"
-                  value={draft.notify.time}
-                  onChange={(e) =>
-                    setDraft({ ...draft, notify: { ...draft.notify, time: e.target.value || '09:00' } })
-                  }
-                />
-                <div className="preset-pills">
-                  {(['09:00', '10:00', '14:00', '17:30'] as const).map((tm) => (
-                    <button
-                      key={tm}
-                      type="button"
-                      className={`preset-pill ${draft.notify.time === tm ? 'active' : ''}`}
-                      onClick={() => setDraft({ ...draft, notify: { ...draft.notify, time: tm } })}
-                    >
-                      {tm}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="field" style={{ gridColumn: '1 / -1' }}>
                 <label>提醒频次</label>
                 <select
                   value={draft.notify.frequency}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const nextFreq = e.target.value as NotifyFrequency
                     setDraft({
                       ...draft,
-                      notify: { ...draft.notify, frequency: e.target.value as NotifyFrequency }
+                      notify: {
+                        ...draft.notify,
+                        frequency: nextFreq,
+                        times: nextFreq === 'hourly' ? undefined : draft.notify.times
+                      }
                     })
-                  }
+                  }}
                 >
-                  <option value="once">仅一次（提醒日当天触发）</option>
-                  <option value="daily">每天一次直到截止日</option>
+                  <option value="once">仅提醒日当天</option>
+                  <option value="daily">每天提醒直到截止日</option>
                   <option value="weekdays">每个工作日提醒</option>
                   <option value="hourly">每小时提醒（提醒日当天起）</option>
                 </select>
+              </div>
+              {draft.notify.frequency !== 'hourly' ? (
+                <div className="field" style={{ gridColumn: '1 / -1' }}>
+                  <label>每日提醒次数（支持 1 ~ 4 次多时段提醒）</label>
+                  <div className="seg-tabs seg-tabs-full">
+                    {([1, 2, 3, 4] as const).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        className={notifySlots.length === cnt ? 'on' : ''}
+                        onClick={() => setDailyNotifyCount(cnt)}
+                      >
+                        每天 {cnt} 次
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label>
+                  {draft.notify.frequency === 'hourly'
+                    ? '起始提醒时刻'
+                    : notifySlots.length > 1
+                      ? `提醒时刻（共 ${notifySlots.length} 个时段）`
+                      : '提醒时刻'}
+                </label>
+                {draft.notify.frequency === 'hourly' || notifySlots.length <= 1 ? (
+                  <>
+                    <input
+                      type="time"
+                      value={draft.notify.time}
+                      onChange={(e) =>
+                        setDraft({
+                          ...draft,
+                          notify: { ...draft.notify, time: e.target.value || '09:00', times: undefined }
+                        })
+                      }
+                    />
+                    <div className="preset-pills">
+                      {(['09:00', '10:00', '14:00', '17:30'] as const).map((tm) => (
+                        <button
+                          key={tm}
+                          type="button"
+                          className={`preset-pill ${draft.notify.time === tm ? 'active' : ''}`}
+                          onClick={() =>
+                            setDraft({ ...draft, notify: { ...draft.notify, time: tm, times: undefined } })
+                          }
+                        >
+                          {tm}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="form-grid" style={{ gap: 8 }}>
+                    {notifySlots.map((tm, idx) => (
+                      <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                          第 {idx + 1} 次
+                        </span>
+                        <input
+                          type="time"
+                          value={tm}
+                          onChange={(e) => updateNotifySlot(idx, e.target.value)}
+                          style={{ flex: 1 }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </>
