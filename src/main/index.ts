@@ -20,7 +20,7 @@ import {
 } from '../shared/defaults'
 import { completeWorkItem, rolloverRepeats, sanitizeInbox, snoozeWorkItem, tickScheduler } from '../shared/scheduler'
 
-app.setName('小猫工作助手')
+app.setName('广晟工作助手')
 app.setAppUserModelId('com.rian.remind')
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
@@ -38,12 +38,15 @@ function dataFile(): string {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
   const file = join(dir, 'rian-state.json')
   if (!existsSync(file)) {
-    const legacy = join(dirname(dir), '日安', 'rian-state.json')
-    if (existsSync(legacy)) {
-      try {
-        writeFileSync(file, readFileSync(legacy), 'utf-8')
-      } catch {
-        // 旧版本迁移失败时忽略，走空状态
+    for (const legacyName of ['小猫工作助手', '日安']) {
+      const legacy = join(dirname(dir), legacyName, 'rian-state.json')
+      if (existsSync(legacy)) {
+        try {
+          writeFileSync(file, readFileSync(legacy), 'utf-8')
+          break
+        } catch {
+          // 旧版本迁移失败时忽略，继续尝试或走空状态
+        }
       }
     }
   }
@@ -276,12 +279,17 @@ function dismissCurrentReminder(): void {
 }
 
 function createTray(): void {
-  const image = iconImage()
-  tray = new Tray(image.isEmpty() ? nativeImage.createFromDataURL(trayFallback()) : image)
-  tray.setToolTip('小猫工作助手')
+  const rawImage = iconImage()
+  const trayIcon = rawImage.isEmpty()
+    ? nativeImage.createFromDataURL(trayFallback())
+    : process.platform === 'darwin'
+      ? rawImage.resize({ width: 18, height: 18 })
+      : rawImage
+  tray = new Tray(trayIcon)
+  tray.setToolTip('广晟工作助手')
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: '打开小猫工作助手', click: () => showMainWindow() },
+      { label: '打开广晟工作助手', click: () => showMainWindow() },
       { type: 'separator' },
       {
         label: '退出',
@@ -344,13 +352,13 @@ function ensureWinShortcut(): void {
     'Windows',
     'Start Menu',
     'Programs',
-    '小猫工作助手.lnk'
+    '广晟工作助手.lnk'
   )
   shell.writeShortcutLink(shortcut, {
     target: process.execPath,
     cwd: dirname(process.execPath),
     appUserModelId: 'com.rian.remind',
-    description: '小猫工作助手'
+    description: '广晟工作助手'
   })
 }
 

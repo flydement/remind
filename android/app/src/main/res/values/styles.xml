@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.GuangshengRemind" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#E60012</item>
+        <item name="colorPrimaryDark">#C2000F</item>
+        <item name="colorAccent">#00A651</item>
+        <item name="android:statusBarColor">#E60012</item>
+        <item name="android:windowBackground">#F9F7F6</item>
+    </style>
+</resources>

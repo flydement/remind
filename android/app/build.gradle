@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+def appVersionName = project.findProperty('APP_VERSION') ?: '3.0.0'
+def versionParts = appVersionName.toString().tokenize('.')
+def computedVersionCode = (versionParts.size() >= 3
+        ? (versionParts[0].toInteger() * 10000 + versionParts[1].toInteger() * 100 + versionParts[2].replaceAll('[^0-9].*', '').toInteger())
+        : 30000)
+
+android {
+    namespace 'com.rian.remind'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.rian.remind'
+        minSdk 24
+        targetSdk 35
+        versionCode computedVersionCode
+        versionName appVersionName.toString()
+    }
+
+    signingConfigs {
+        release {
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) {
+                storeFile file(System.getenv('ANDROID_KEYSTORE_PATH'))
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig System.getenv('ANDROID_KEYSTORE_PATH')
+                    ? signingConfigs.release
+                    : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
