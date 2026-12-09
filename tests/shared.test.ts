@@ -13,7 +13,16 @@ import {
 import { findWorkItemInReportLine, generateReport, matchReportMetric, upsertReport } from '../src/shared/reports'
 import { buildExcelFilename, collectMonthlyExcelPlan, generateWorkExcelBytes } from '../src/shared/excel'
 import { addMonthsClamped, inWorkHours, nextWorkday, relativeDaysLabel, toLocalDate } from '../src/shared/time'
-import { EMPTY_STATE, normalizeTheme, THEME_OPTIONS, type AppState, type WorkItem } from '../src/shared/types'
+import {
+  DEFAULT_THEME,
+  DEFAULT_THEME_VERSION,
+  EMPTY_STATE,
+  normalizeTheme,
+  resolveMigratedTheme,
+  THEME_OPTIONS,
+  type AppState,
+  type WorkItem
+} from '../src/shared/types'
 import {
   DEFAULT_HEALTH,
   mergeBuiltinHealth,
@@ -444,14 +453,30 @@ test('excel: groups completed & planned tasks into 重点/一般 and generates v
   assert.equal(filename, '研发部-2026年11月工作完成情况及12月工作计划.xlsx')
 })
 
-test('themes: exposes 9 curated themes including guangsheng, eyecare, minimal, cute, pinkcat, and cartoon with safe fallback', () => {
+test('themes: defaults to guangsheng across 9 curated themes and migrates legacy default safely', () => {
   const ids = THEME_OPTIONS.map((t) => t.id)
-  assert.deepEqual(ids, ['slate', 'guangsheng', 'eyecare', 'minimal', 'cute', 'pinkcat', 'cartoon', 'paper', 'dark'])
+  assert.deepEqual(ids, ['guangsheng', 'slate', 'eyecare', 'minimal', 'cute', 'pinkcat', 'cartoon', 'paper', 'dark'])
+  assert.equal(DEFAULT_THEME, 'guangsheng')
+  assert.equal(THEME_OPTIONS[0].badge, '默认')
+  assert.equal(EMPTY_STATE.settings.theme, 'guangsheng')
+  assert.equal(EMPTY_STATE.settings.defaultThemeVersion, DEFAULT_THEME_VERSION)
   for (const id of ids) {
     assert.equal(normalizeTheme(id), id)
   }
-  assert.equal(normalizeTheme('unknown'), 'slate')
-  assert.equal(normalizeTheme(undefined), 'slate')
+  assert.equal(normalizeTheme('unknown'), 'guangsheng')
+  assert.equal(normalizeTheme(undefined), 'guangsheng')
+
+  // Legacy default (slate / unset without defaultThemeVersion) migrates once to guangsheng
+  assert.equal(resolveMigratedTheme(undefined), 'guangsheng')
+  assert.equal(resolveMigratedTheme({ theme: 'slate' }), 'guangsheng')
+  // Explicit non-default built-in or active custom theme is preserved
+  assert.equal(resolveMigratedTheme({ theme: 'pinkcat' }), 'pinkcat')
+  assert.equal(resolveMigratedTheme({ theme: 'slate' }, true), 'slate')
+  // Once migrated to current version, explicitly choosing slate stays slate
+  assert.equal(
+    resolveMigratedTheme({ theme: 'slate', defaultThemeVersion: DEFAULT_THEME_VERSION }),
+    'slate'
+  )
 })
 
 test('defaults: seedDemoWork produces 3 valid onboarding items spanning today and upcoming horizons', () => {

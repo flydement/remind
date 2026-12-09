@@ -55,7 +55,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
   const openNewThemeStudio = (): void => {
     setEditingCustomId(null)
     setDraftName(`我的主题 ${customThemes.length + 1}`)
-    setDraftAppearance({ accentColor: '#2563eb' })
+    setDraftAppearance({ accentColor: '#e60012' })
     setBgUrlInput('')
     setLogoUrlInput('')
     setAppearMsg(null)

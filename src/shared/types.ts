@@ -32,26 +32,29 @@ export interface ThemeOption {
   metaColor: string
 }
 
+export const DEFAULT_THEME: ThemeMode = 'guangsheng'
+export const DEFAULT_THEME_VERSION = 2
+
 export const THEME_OPTIONS: ThemeOption[] = [
-  {
-    id: 'slate',
-    name: '严谨商务',
-    badge: '默认',
-    desc: '冷灰蓝高对比度界面，层级清晰、利落专业',
-    hint: '结构清晰',
-    colors: ['#f4f6f9', '#0f172a', '#2563eb'],
-    windowBg: '#F4F6F9',
-    metaColor: '#0f172a'
-  },
   {
     id: 'guangsheng',
     name: '广晟风华',
-    badge: '广晟',
+    badge: '默认',
     desc: '中国红配国际绿双主色，融合大晟 IP 与 FAITH 经营理念，庄重大气兼具智造活力',
     hint: '中国红 · 国际绿',
     colors: ['#f9f7f6', '#00a651', '#e60012'],
     windowBg: '#F9F7F6',
     metaColor: '#e60012'
+  },
+  {
+    id: 'slate',
+    name: '严谨商务',
+    badge: '商务',
+    desc: '冷灰蓝高对比度界面，层级清晰、利落专业',
+    hint: '结构清晰',
+    colors: ['#f4f6f9', '#0f172a', '#2563eb'],
+    windowBg: '#F4F6F9',
+    metaColor: '#0f172a'
   },
   {
     id: 'eyecare',
@@ -126,7 +129,22 @@ export const THEME_OPTIONS: ThemeOption[] = [
 ]
 
 export function normalizeTheme(raw: unknown): ThemeMode {
-  return THEME_OPTIONS.some((t) => t.id === raw) ? (raw as ThemeMode) : 'slate'
+  return THEME_OPTIONS.some((t) => t.id === raw) ? (raw as ThemeMode) : DEFAULT_THEME
+}
+
+export function resolveMigratedTheme(
+  settings: Partial<AppSettings> | undefined,
+  hasActiveCustomTheme = false
+): ThemeMode {
+  const prevVersion = settings?.defaultThemeVersion ?? 1
+  if (
+    prevVersion < DEFAULT_THEME_VERSION &&
+    !hasActiveCustomTheme &&
+    (settings?.theme === undefined || settings.theme === 'slate')
+  ) {
+    return DEFAULT_THEME
+  }
+  return normalizeTheme(settings?.theme)
 }
 
 export interface SubtaskItem {
@@ -262,6 +280,7 @@ export interface AppSettings {
   workStart: string
   workEnd: string
   theme?: ThemeMode
+  defaultThemeVersion?: number
   dndUntil?: string
   focusMinutesDefault?: number
   department?: string
@@ -364,7 +383,8 @@ export const EMPTY_STATE: AppState = {
     sound: true,
     workStart: '09:00',
     workEnd: '18:30',
-    theme: 'slate',
+    theme: DEFAULT_THEME,
+    defaultThemeVersion: DEFAULT_THEME_VERSION,
     focusMinutesDefault: 25
   },
   reports: [],

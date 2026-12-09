@@ -263,7 +263,7 @@ export default function App() {
   ])
 
   const focusPresets = Array.from(new Set([15, app.defaultFocusMinutes, 45])).sort((a, b) => a - b)
-  const ThemeIcon = THEME_ICON[app.theme] ?? Sun
+  const ThemeIcon = THEME_ICON[app.theme] ?? Award
   const activeLogo = custom?.logoImage || getThemeLogo(app.theme)
   const pinkCatMood = app.focusTimer.active
     ? app.focusTimer.mode === 'focus'

@@ -8,7 +8,14 @@ import type {
   WorkItem,
   WorkStatus
 } from '@shared/types'
-import { EMPTY_STATE, normalizePriority, normalizeTheme, THEME_OPTIONS } from '@shared/types'
+import {
+  DEFAULT_THEME_VERSION,
+  EMPTY_STATE,
+  normalizePriority,
+  normalizeTheme,
+  resolveMigratedTheme,
+  THEME_OPTIONS
+} from '@shared/types'
 import {
   buildAppearanceCssVars,
   CUSTOM_APPEARANCE_CSS_KEYS,
@@ -116,6 +123,8 @@ function hydrate(raw: Partial<AppState> | null | undefined): AppState {
     activeCustomThemeId = migrated.id
   }
 
+  const prevDefaultThemeVersion = safe.settings?.defaultThemeVersion ?? 1
+
   return {
     ...base,
     ...safe,
@@ -137,6 +146,8 @@ function hydrate(raw: Partial<AppState> | null | undefined): AppState {
     settings: {
       ...base.settings,
       ...(safe.settings ?? {}),
+      theme: resolveMigratedTheme(safe.settings, Boolean(activeCustomThemeId)),
+      defaultThemeVersion: Math.max(prevDefaultThemeVersion, DEFAULT_THEME_VERSION),
       healthCatalogVersion: Math.max(prevHealthCatalog, HEALTH_CATALOG_VERSION),
       customAppearance: undefined,
       customThemes,
@@ -668,7 +679,8 @@ export function useAppState() {
             setState(hydrated)
             if (
               (parsed.quoteSettings?.catalogVersion ?? 1) < QUOTES_CATALOG_VERSION ||
-              (parsed.settings?.healthCatalogVersion ?? 1) < HEALTH_CATALOG_VERSION
+              (parsed.settings?.healthCatalogVersion ?? 1) < HEALTH_CATALOG_VERSION ||
+              (parsed.settings?.defaultThemeVersion ?? 1) < DEFAULT_THEME_VERSION
             ) {
               const upgraded = JSON.stringify(hydrated)
               localStorage.setItem('rian-state', upgraded)
