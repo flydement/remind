@@ -46,7 +46,7 @@ import {
   tickScheduler
 } from '@shared/scheduler'
 import { previewNotifyDate } from '@shared/parser'
-import { playFocusChime, showSystemNotify, unlockNotifySound } from './notify'
+import { playFocusChime, playNotifyChime, showSystemNotify, unlockNotifySound } from './notify'
 import { getThemeLogo } from './themeAssets'
 
 export interface FlashMessage {
@@ -509,6 +509,7 @@ export function useAppState() {
     (ev: NotifyEvent, system = true) => {
       if (ev.modal) {
         pushReminders([ev])
+        playNotifyChime(stateRef.current.settings.sound)
         return
       }
       const targets = system
@@ -516,6 +517,7 @@ export function useAppState() {
         : { inApp: true, system: false }
       if (targets.inApp) {
         setFlash({ id: ev.id, title: ev.title, body: ev.body, source: ev.source })
+        playNotifyChime(stateRef.current.settings.sound)
       }
       const next = { ...stateRef.current, inbox: [ev, ...stateRef.current.inbox].slice(0, 100) }
       void persist(next)
@@ -695,6 +697,7 @@ export function useAppState() {
               body: firstToast.body,
               source: firstToast.source
             })
+            playNotifyChime(synced.settings.sound)
           }
         })
       } else {
@@ -763,10 +766,15 @@ export function useAppState() {
       if (!events.length && next === current) return
       void persist(next)
       if (!events.length) return
+      const hasModal = events.some((ev) => ev.modal)
       pushReminders(events)
       const targets = getRendererNotifyTargets(next.settings.notifyChannel)
+      let playedChime = false
       for (const ev of events) {
-        if (!ev.modal && targets.system) void showSystemNotify(ev, next.settings.sound)
+        if (!ev.modal && targets.system) {
+          void showSystemNotify(ev, next.settings.sound)
+          playedChime = true
+        }
       }
       const firstToast = events.find((ev) => !ev.modal)
       if (firstToast && targets.inApp) {
@@ -776,6 +784,13 @@ export function useAppState() {
           body: firstToast.body,
           source: firstToast.source
         })
+        if (!playedChime) {
+          playNotifyChime(next.settings.sound)
+          playedChime = true
+        }
+      }
+      if (hasModal && !playedChime) {
+        playNotifyChime(next.settings.sound)
       }
     }
     const wait = window.setTimeout(tick, 1200)

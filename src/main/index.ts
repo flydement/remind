@@ -273,6 +273,9 @@ function showNextReminder(): void {
   const [w, h] = reminderWin.getSize()
   reminderWin.setPosition(workArea.x + workArea.width - w - 20, workArea.y + workArea.height - h - 20)
   reminderWin.showInactive()
+  if (state.settings.sound) {
+    shell.beep()
+  }
 }
 
 function enqueueReminder(ev: NotifyEvent): void {
@@ -353,6 +356,9 @@ function showNative(ev: NotifyEvent): void {
       content: ev.body,
       iconType: 'info'
     })
+  }
+  if (state.settings.sound) {
+    shell.beep()
   }
   if (win && !win.isDestroyed() && !win.isFocused()) {
     win.flashFrame(true)

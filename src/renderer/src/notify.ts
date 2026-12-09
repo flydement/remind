@@ -22,36 +22,66 @@ export function unlockNotifySound(): void {
   if (!Ctor) return
   audioCtx = audioCtx ?? new Ctor()
   if (audioCtx.state === 'suspended') {
-    void audioCtx.resume()
+    void audioCtx.resume().catch(() => undefined)
   }
 }
 
-function playTone(freq: number, startOffset: number, duration: number, gainVal = 0.06): void {
-  if (!audioCtx) return
-  const osc = audioCtx.createOscillator()
-  const gain = audioCtx.createGain()
-  const t0 = audioCtx.currentTime + startOffset
+if (typeof window !== 'undefined') {
+  const unlockOnce = (): void => {
+    unlockNotifySound()
+    window.removeEventListener('pointerdown', unlockOnce)
+    window.removeEventListener('keydown', unlockOnce)
+  }
+  window.addEventListener('pointerdown', unlockOnce, { passive: true })
+  window.addEventListener('keydown', unlockOnce, { passive: true })
+}
+
+function scheduleTone(ctx: AudioContext, freq: number, startOffset: number, duration: number, gainVal = 0.16): void {
+  const osc = ctx.createOscillator()
+  const gain = ctx.createGain()
+  const t0 = ctx.currentTime + startOffset
   osc.type = 'sine'
   osc.frequency.setValueAtTime(freq, t0)
   gain.gain.setValueAtTime(0.0001, t0)
-  gain.gain.exponentialRampToValueAtTime(gainVal, t0 + 0.02)
+  gain.gain.exponentialRampToValueAtTime(gainVal, t0 + 0.018)
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration)
   osc.connect(gain)
-  gain.connect(audioCtx.destination)
+  gain.connect(ctx.destination)
   osc.start(t0)
-  osc.stop(t0 + duration + 0.02)
+  osc.stop(t0 + duration + 0.025)
 }
 
-function beep(): void {
+function playSequence(notes: Array<[number, number, number, number]>): void {
   unlockNotifySound()
-  playTone(880, 0, 0.18, 0.06)
+  const ctx = audioCtx
+  if (!ctx) return
+  const run = (): void => {
+    for (const [freq, offset, dur, vol] of notes) {
+      scheduleTone(ctx, freq, offset, dur, vol)
+    }
+  }
+  if (ctx.state === 'suspended') {
+    void ctx.resume().then(run).catch(() => undefined)
+  } else {
+    run()
+  }
+}
+
+export function playNotifyChime(enabled = true): void {
+  if (!enabled) return
+  playSequence([
+    [659.25, 0, 0.14, 0.16],
+    [880, 0.13, 0.22, 0.16]
+  ])
 }
 
 export function playFocusChime(enabled = true): void {
   if (!enabled) return
-  unlockNotifySound()
-  playTone(587.33, 0, 0.18, 0.07)
-  playTone(880, 0.16, 0.28, 0.07)
+  playSequence([
+    [587.33, 0, 0.18, 0.16],
+    [783.99, 0.16, 0.18, 0.16],
+    [1046.5, 0.32, 0.28, 0.16]
+  ])
 }
 
 let baseTitle = '广晟工作助手 · 任务与效率中枢'
@@ -120,8 +150,8 @@ export async function showSystemNotify(ev: NotifyEvent, soundEnabled = true): Pr
     }
   }
 
+  if (soundEnabled) playNotifyChime(true)
   if (document.hidden) {
-    if (soundEnabled) beep()
     flashTitle(ev.title)
   }
 }
