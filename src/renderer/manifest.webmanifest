@@ -1,6 +1,6 @@
 {
-  "name": "小猫工作助手",
-  "short_name": "小猫工作助手",
+  "name": "广晟工作助手",
+  "short_name": "广晟工作助手",
   "description": "结构化工作项管理、智能日程提醒、专注计时与自动周月报",
   "display": "standalone",
   "start_url": ".",

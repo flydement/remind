@@ -825,7 +825,7 @@ export function useAppState() {
     announce({
       id: createId('nt'),
       at: nowIso(),
-      title: '小猫工作助手 · 通道正常',
+      title: '广晟工作助手 · 通道正常',
       body: '系统通知与声音提醒测试通过，工作项将按设定计划准时推送。',
       source: 'health',
       read: false

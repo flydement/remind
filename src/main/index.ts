@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shell, screen } from 'electron'
 import { join, dirname } from 'node:path'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import {
   DEFAULT_THEME_VERSION,
   EMPTY_STATE,
@@ -21,8 +21,9 @@ import {
 } from '../shared/defaults'
 import { completeWorkItem, rolloverRepeats, sanitizeInbox, snoozeWorkItem, tickScheduler } from '../shared/scheduler'
 
+const APP_ID = 'com.guangsheng.remind'
 app.setName('广晟工作助手')
-app.setAppUserModelId('com.rian.remind')
+app.setAppUserModelId(APP_ID)
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
 
@@ -145,7 +146,21 @@ function resourceFile(name: string): string {
   return join(app.getAppPath(), 'resources', name)
 }
 
+function windowIcon(): Electron.NativeImage | string {
+  if (process.platform === 'win32') {
+    const ico = resourceFile('icon.ico')
+    if (existsSync(ico)) return ico
+  }
+  const png = resourceFile('icon.png')
+  if (existsSync(png)) return nativeImage.createFromPath(png)
+  return nativeImage.createEmpty()
+}
+
 function iconImage(): Electron.NativeImage {
+  if (process.platform === 'win32') {
+    const ico = resourceFile('icon.ico')
+    if (existsSync(ico)) return nativeImage.createFromPath(ico)
+  }
   const png = resourceFile('icon.png')
   if (existsSync(png)) return nativeImage.createFromPath(png)
   return nativeImage.createEmpty()
@@ -168,7 +183,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     title: '广晟工作助手',
-    icon: iconImage(),
+    icon: windowIcon(),
     backgroundColor: THEME_OPTIONS.find((t) => t.id === state.settings.theme)?.windowBg ?? '#F9F7F6',
     show: false,
     autoHideMenuBar: true,
@@ -347,18 +362,22 @@ function showNative(ev: NotifyEvent): void {
 
 function ensureWinShortcut(): void {
   if (process.platform !== 'win32') return
-  const shortcut = join(
-    app.getPath('appData'),
-    'Microsoft',
-    'Windows',
-    'Start Menu',
-    'Programs',
-    '广晟工作助手.lnk'
-  )
-  shell.writeShortcutLink(shortcut, {
+  const programsDir = join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
+  const legacyShortcut = join(programsDir, '小猫工作助手.lnk')
+  if (existsSync(legacyShortcut)) {
+    try {
+      unlinkSync(legacyShortcut)
+    } catch {
+      // ignore if locked
+    }
+  }
+  const shortcut = join(programsDir, '广晟工作助手.lnk')
+  shell.writeShortcutLink(shortcut, 'replace', {
     target: process.execPath,
     cwd: dirname(process.execPath),
-    appUserModelId: 'com.rian.remind',
+    icon: process.execPath,
+    iconIndex: 0,
+    appUserModelId: APP_ID,
     description: '广晟工作助手'
   })
 }
@@ -410,7 +429,7 @@ if (!gotSingleInstanceLock) {
   })
 
   app.whenReady().then(() => {
-    app.setAppUserModelId('com.rian.remind')
+    app.setAppUserModelId(APP_ID)
     ensureWinShortcut()
     state = loadState()
     applyLoginItem()

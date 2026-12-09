@@ -1,4 +1,4 @@
-appId: com.rian.remind
+appId: com.guangsheng.remind
 productName: 广晟工作助手
 copyright: Copyright © 广晟工作助手
 directories:
@@ -6,12 +6,15 @@ directories:
   buildResources: resources
 extraMetadata:
   main: out/main.cjs
+  productName: 广晟工作助手
 files:
   - out/**/*
   - '!out/**/*.map'
 extraResources:
   - from: resources/icon.png
     to: icon.png
+  - from: resources/icon.ico
+    to: icon.ico
   - from: resources/reminder.html
     to: reminder.html
 win:

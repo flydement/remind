@@ -1,6 +1,6 @@
 import type { NotifyEvent } from '@shared/types'
 
-const TITLE = '小猫工作助手'
+const TITLE = '广晟工作助手'
 let audioCtx: AudioContext | null = null
 let titleTimer = 0
 
@@ -54,7 +54,7 @@ export function playFocusChime(enabled = true): void {
   playTone(880, 0.16, 0.28, 0.07)
 }
 
-let baseTitle = '小猫工作助手 · 任务与效率中枢'
+let baseTitle = '广晟工作助手 · 任务与效率中枢'
 
 export function setBaseTitle(next: string): void {
   baseTitle = next || TITLE

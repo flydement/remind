@@ -1,6 +1,7 @@
 {
   "name": "rian",
-  "version": "3.0.0",
+  "productName": "广晟工作助手",
+  "version": "3.0.1",
   "description": "广晟工作助手 — 工作项提醒、周报月报、Excel 台账、语言库与健康节律",
   "main": "./out/main.cjs",
   "author": "广晟工作助手",

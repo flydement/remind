@@ -120,7 +120,7 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `小猫工作助手-备份-${toLocalDate(new Date())}.json`
+    a.download = `广晟工作助手-备份-${toLocalDate(new Date())}.json`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)

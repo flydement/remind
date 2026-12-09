@@ -157,7 +157,7 @@ export function tickScheduler(state: AppState, now = new Date()): TickResult {
   if (quote) {
     mutated = true
     const kindLabel = quote.kind === 'motivation' ? '今日一句' : quote.kind === 'riddle' ? '脑筋急转弯' : '轻松一下'
-    const body = quote.answer ? `${quote.content}\n（打开小猫工作助手可查看答案）` : quote.content
+    const body = quote.answer ? `${quote.content}\n（打开广晟工作助手可查看答案）` : quote.content
     const ev: NotifyEvent = {
       id: createId('nt'),
       at,
