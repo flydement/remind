@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  Download,
   Edit3,
   ExternalLink,
   FilePlus2,
@@ -172,25 +171,6 @@ export default function ReportsPage({
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
     }
-  }
-
-  const handleExportMd = (): void => {
-    const md = `# ${current.title}\n\n${editingBody ?? current.body}\n`
-    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${current.title.replace(/\s+/g, '')}.md`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-    app.setFlash({
-      id: createId('fl'),
-      title: '已导出 Markdown 报告',
-      body: `${current.title.replace(/\s+/g, '')}.md`,
-      source: 'info'
-    })
   }
 
   const activePeriodLabel = `${toLocalDate(new Date(current.periodStart))} ~ ${toLocalDate(new Date(current.periodEnd))}`
@@ -456,10 +436,6 @@ export default function ReportsPage({
             <button className="btn ghost small" onClick={() => window.print()} title="打印或另存为 PDF">
               <Printer size={13} />
               打印 / PDF
-            </button>
-            <button className="btn ghost small" onClick={handleExportMd}>
-              <Download size={13} />
-              导出 .md
             </button>
             <button className="btn small" onClick={() => void handleCopy()}>
               {copied ? <Check size={13} /> : <Copy size={13} />}
