@@ -145,7 +145,71 @@ function saveCachedWeather(snapshot: WeatherSnapshot): void {
   }
 }
 
-export async function detectLocationByIp(): Promise<WeatherLocation> {
+async function resolveCityNameZh(
+  rawName: string | undefined,
+  lat: number,
+  lon: number
+): Promise<string> {
+  const cleaned = (rawName ?? '').trim()
+  // If already contains Chinese characters, use directly
+  if (cleaned && /[\u4e00-\u9fa5]/.test(cleaned)) {
+    return cleaned.replace(/(市|省|特别行政区)$/, '') || cleaned
+  }
+  // Try matching nearby preset city within ~45km (~0.4 deg)
+  let nearest: WeatherLocation | null = null
+  let minDist = 0.4
+  for (const city of PRESET_CITIES) {
+    const d = Math.hypot(city.lat - lat, city.lon - lon)
+    if (d < minDist) {
+      minDist = d
+      nearest = city
+    }
+  }
+  if (nearest) return nearest.name
+  // Try Open-Meteo geocoding with Chinese language to localize English city name
+  if (cleaned) {
+    try {
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleaned)}&count=1&language=zh&format=json`
+      const data = await fetchJsonWithTimeout<{ results?: Array<{ name?: string }> }>(url, 3500)
+      const zhName = data.results?.[0]?.name?.trim()
+      if (zhName) return zhName
+    } catch {
+      // ignore localization error
+    }
+    return cleaned
+  }
+  return '当前定位'
+}
+
+export async function detectLocationByIp(strict = false): Promise<WeatherLocation> {
+  // 1. ipwho.is (supports zh-CN directly)
+  try {
+    const who = await fetchJsonWithTimeout<{
+      success?: boolean
+      city?: string
+      region?: string
+      latitude?: number
+      longitude?: number
+    }>('https://ipwho.is/?lang=zh-CN', 5000)
+    if (
+      who.success !== false &&
+      typeof who.latitude === 'number' &&
+      typeof who.longitude === 'number' &&
+      (who.latitude !== 0 || who.longitude !== 0)
+    ) {
+      const name = await resolveCityNameZh(who.city || who.region, who.latitude, who.longitude)
+      return {
+        name,
+        region: who.region?.trim(),
+        lat: who.latitude,
+        lon: who.longitude
+      }
+    }
+  } catch {
+    // fallback below
+  }
+
+  // 2. geojs.io
   try {
     const geo = await fetchJsonWithTimeout<{
       city?: string
@@ -156,8 +220,9 @@ export async function detectLocationByIp(): Promise<WeatherLocation> {
     const lat = Number(geo.latitude)
     const lon = Number(geo.longitude)
     if (Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0)) {
+      const name = await resolveCityNameZh(geo.city || geo.region, lat, lon)
       return {
-        name: (geo.city || geo.region || '当前城市').trim(),
+        name,
         region: geo.region?.trim(),
         lat,
         lon
@@ -167,49 +232,68 @@ export async function detectLocationByIp(): Promise<WeatherLocation> {
     // fallback below
   }
 
+  // 3. ipapi.co
   try {
-    const who = await fetchJsonWithTimeout<{
-      success?: boolean
+    const api = await fetchJsonWithTimeout<{
       city?: string
       region?: string
       latitude?: number
       longitude?: number
-    }>('https://ipwho.is/', 5000)
+    }>('https://ipapi.co/json/', 5000)
     if (
-      who.success !== false &&
-      typeof who.latitude === 'number' &&
-      typeof who.longitude === 'number'
+      typeof api.latitude === 'number' &&
+      typeof api.longitude === 'number' &&
+      (api.latitude !== 0 || api.longitude !== 0)
     ) {
+      const name = await resolveCityNameZh(api.city || api.region, api.latitude, api.longitude)
       return {
-        name: (who.city || who.region || '当前城市').trim(),
-        region: who.region?.trim(),
-        lat: who.latitude,
-        lon: who.longitude
+        name,
+        region: api.region?.trim(),
+        lat: api.latitude,
+        lon: api.longitude
       }
     }
   } catch {
     // fallback below
   }
 
+  if (strict) {
+    throw new Error('网络定位暂时不可用，请点击城市名手动搜索切换')
+  }
   return PRESET_CITIES[0]
 }
 
 export function detectLocationByGps(): Promise<WeatherLocation> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new Error('当前浏览器不支持定位'))
+      reject(new Error('当前环境不支持浏览器定位'))
       return
     }
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
         const lat = Math.round(pos.coords.latitude * 10000) / 10000
         const lon = Math.round(pos.coords.longitude * 10000) / 10000
-        resolve({ name: '当前定位', lat, lon })
+        const name = await resolveCityNameZh(undefined, lat, lon)
+        resolve({ name, lat, lon })
       },
-      () => reject(new Error('定位权限未开启或获取失败，可手动搜索城市')),
-      { enableHighAccuracy: false, timeout: 7000, maximumAge: 600_000 }
+      () => reject(new Error('浏览器定位未开启或失败')),
+      { enableHighAccuracy: false, timeout: 6000, maximumAge: 600_000 }
     )
   })
+}
+
+export async function detectLocationAuto(): Promise<WeatherLocation> {
+  // Electron desktop apps run on file:// without a Google Geolocation API key,
+  // so navigator.geolocation always fails; use IP geolocation directly on desktop.
+  const isElectron = typeof window !== 'undefined' && Boolean((window as unknown as { rian?: unknown }).rian)
+  if (!isElectron && typeof window !== 'undefined' && window.isSecureContext) {
+    try {
+      return await detectLocationByGps()
+    } catch {
+      // Fall back cleanly to IP geolocation when GPS is denied or unavailable
+    }
+  }
+  return await detectLocationByIp(true)
 }
 
 export async function searchCities(query: string): Promise<WeatherLocation[]> {

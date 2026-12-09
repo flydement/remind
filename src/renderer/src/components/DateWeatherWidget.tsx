@@ -12,7 +12,7 @@ import {
 import { pad2, weekdayCn } from '@shared/time'
 import {
   describeWeatherCode,
-  detectLocationByGps,
+  detectLocationAuto,
   detectLocationByIp,
   fetchWeatherForLocation,
   loadCachedWeather,
@@ -126,12 +126,12 @@ export default function DateWeatherWidget() {
     setLocatingGps(true)
     setErrorMsg(null)
     try {
-      const loc = await detectLocationByGps()
+      const loc = await detectLocationAuto()
       saveLocation(loc)
       setPickerOpen(false)
       await loadWeather(loc, true)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '定位失败')
+      setErrorMsg(err instanceof Error ? err.message : '定位失败，可手动搜索城市')
     } finally {
       setLocatingGps(false)
     }
