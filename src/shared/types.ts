@@ -1,9 +1,24 @@
 export type WorkStatus = 'todo' | 'doing' | 'done'
 export type WorkPriority = 'normal' | 'high'
 export type NotifyFrequency = 'once' | 'daily' | 'hourly' | 'weekdays'
+export type NotifyChannel = 'smart' | 'inapp' | 'system'
 
 export function normalizePriority(raw: unknown): WorkPriority {
   return raw === 'high' ? 'high' : 'normal'
+}
+
+export function normalizeNotifyChannel(raw: unknown): NotifyChannel {
+  return raw === 'inapp' || raw === 'system' ? raw : 'smart'
+}
+
+export function resolveNotifyTargets(
+  channel: NotifyChannel | undefined,
+  isForeground: boolean
+): { inApp: boolean; system: boolean } {
+  const mode = normalizeNotifyChannel(channel)
+  if (mode === 'inapp') return { inApp: true, system: false }
+  if (mode === 'system') return { inApp: false, system: true }
+  return isForeground ? { inApp: true, system: false } : { inApp: false, system: true }
 }
 export type RepeatRule = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'
 export type QuoteKind = 'motivation' | 'riddle' | 'joke'
@@ -277,6 +292,7 @@ export interface SavedCustomTheme {
 export interface AppSettings {
   startWithSystem: boolean
   sound: boolean
+  notifyChannel?: NotifyChannel
   workStart: string
   workEnd: string
   theme?: ThemeMode
@@ -381,6 +397,7 @@ export const EMPTY_STATE: AppState = {
   settings: {
     startWithSystem: false,
     sound: true,
+    notifyChannel: 'smart',
     workStart: '09:00',
     workEnd: '18:30',
     theme: DEFAULT_THEME,

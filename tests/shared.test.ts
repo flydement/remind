@@ -17,8 +17,10 @@ import {
   DEFAULT_THEME,
   DEFAULT_THEME_VERSION,
   EMPTY_STATE,
+  normalizeNotifyChannel,
   normalizeTheme,
   resolveMigratedTheme,
+  resolveNotifyTargets,
   THEME_OPTIONS,
   type AppState,
   type WorkItem
@@ -683,3 +685,23 @@ test('notify times: parses and schedules multiple daily reminders (2-3 times/day
   r = tickScheduler(state, new Date(2026, 11, 7, 18, 0, 0))
   assert.equal(r.events.length, 0)
 })
+
+test('notify channel: routes smart/inapp/system cleanly without duplicate popups', () => {
+  assert.equal(normalizeNotifyChannel(undefined), 'smart')
+  assert.equal(normalizeNotifyChannel('invalid'), 'smart')
+  assert.equal(normalizeNotifyChannel('inapp'), 'inapp')
+  assert.equal(normalizeNotifyChannel('system'), 'system')
+  assert.equal(EMPTY_STATE.settings.notifyChannel, 'smart')
+
+  // Smart mode: foreground -> in-app only; background -> system only
+  assert.deepEqual(resolveNotifyTargets('smart', true), { inApp: true, system: false })
+  assert.deepEqual(resolveNotifyTargets('smart', false), { inApp: false, system: true })
+  assert.deepEqual(resolveNotifyTargets(undefined, true), { inApp: true, system: false })
+
+  // Explicit modes never fire both
+  assert.deepEqual(resolveNotifyTargets('inapp', true), { inApp: true, system: false })
+  assert.deepEqual(resolveNotifyTargets('inapp', false), { inApp: true, system: false })
+  assert.deepEqual(resolveNotifyTargets('system', true), { inApp: false, system: true })
+  assert.deepEqual(resolveNotifyTargets('system', false), { inApp: false, system: true })
+})
+

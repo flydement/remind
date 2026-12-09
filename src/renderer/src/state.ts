@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AppState,
   CustomAppearance,
+  NotifyChannel,
   NotifyEvent,
   SavedCustomTheme,
   ThemeMode,
@@ -14,6 +15,7 @@ import {
   normalizePriority,
   normalizeTheme,
   resolveMigratedTheme,
+  resolveNotifyTargets,
   THEME_OPTIONS
 } from '@shared/types'
 import {
@@ -491,18 +493,35 @@ export function useAppState() {
     [patch, dismissReminder]
   )
 
+  const getRendererNotifyTargets = useCallback((channel?: NotifyChannel) => {
+    const isForeground =
+      !document.hidden && (typeof document.hasFocus !== 'function' || document.hasFocus())
+    const canSystem =
+      Boolean(window.rian) || (typeof Notification !== 'undefined' && Notification.permission === 'granted')
+    const raw = resolveNotifyTargets(channel, isForeground)
+    return {
+      system: raw.system && canSystem,
+      inApp: raw.inApp || (raw.system && !canSystem)
+    }
+  }, [])
+
   const announce = useCallback(
     (ev: NotifyEvent, system = true) => {
       if (ev.modal) {
         pushReminders([ev])
         return
       }
-      setFlash({ id: ev.id, title: ev.title, body: ev.body, source: ev.source })
+      const targets = system
+        ? getRendererNotifyTargets(stateRef.current.settings.notifyChannel)
+        : { inApp: true, system: false }
+      if (targets.inApp) {
+        setFlash({ id: ev.id, title: ev.title, body: ev.body, source: ev.source })
+      }
       const next = { ...stateRef.current, inbox: [ev, ...stateRef.current.inbox].slice(0, 100) }
       void persist(next)
-      if (system) void showSystemNotify(ev, stateRef.current.settings.sound)
+      if (targets.system) void showSystemNotify(ev, stateRef.current.settings.sound)
     },
-    [persist, pushReminders]
+    [persist, pushReminders, getRendererNotifyTargets]
   )
 
   // Wall-clock accurate Focus / Pomodoro timer
@@ -621,15 +640,18 @@ export function useAppState() {
         }
         const withInbox = { ...updated, inbox: [ev, ...updated.inbox].slice(0, 100) }
         void persist(withInbox)
-        void showSystemNotify(ev, stateRef.current.settings.sound)
-        setFlash({
-          id: ev.id,
-          title: ev.title,
-          body: ev.body,
-          source: 'work',
-          actionLabel: '休息 5 分钟',
-          onAction: () => startFocus(5, undefined, 'break')
-        })
+        const targets = getRendererNotifyTargets(stateRef.current.settings.notifyChannel)
+        if (targets.system) void showSystemNotify(ev, stateRef.current.settings.sound)
+        if (targets.inApp) {
+          setFlash({
+            id: ev.id,
+            title: ev.title,
+            body: ev.body,
+            source: 'work',
+            actionLabel: '休息 5 分钟',
+            onAction: () => startFocus(5, undefined, 'break')
+          })
+        }
       } else {
         const ev: NotifyEvent = {
           id: createId('nt'),
@@ -644,7 +666,7 @@ export function useAppState() {
     }
     const id = window.setInterval(tickFocus, 500)
     return () => window.clearInterval(id)
-  }, [focusTimer.active, focusTimer.paused, focusTimer.totalSeconds, focusTimer.mode, focusTimer.workId, persist, announce, startFocus])
+  }, [focusTimer.active, focusTimer.paused, focusTimer.totalSeconds, focusTimer.mode, focusTimer.workId, persist, announce, startFocus, getRendererNotifyTargets])
 
   useEffect(() => {
     if (!flash) return
@@ -665,8 +687,14 @@ export function useAppState() {
           const synced = hydrate(next)
           stateRef.current = synced
           setState(synced)
-          if (events[0] && !events[0].modal) {
-            setFlash({ id: events[0].id, title: events[0].title, body: events[0].body, source: events[0].source })
+          const firstToast = events.find((ev) => !ev.modal)
+          if (firstToast) {
+            setFlash({
+              id: firstToast.id,
+              title: firstToast.title,
+              body: firstToast.body,
+              source: firstToast.source
+            })
           }
         })
       } else {
@@ -736,11 +764,18 @@ export function useAppState() {
       void persist(next)
       if (!events.length) return
       pushReminders(events)
+      const targets = getRendererNotifyTargets(next.settings.notifyChannel)
       for (const ev of events) {
-        if (!ev.modal) void showSystemNotify(ev, next.settings.sound)
+        if (!ev.modal && targets.system) void showSystemNotify(ev, next.settings.sound)
       }
-      if (events[0] && !events[0].modal) {
-        setFlash({ id: events[0].id, title: events[0].title, body: events[0].body, source: events[0].source })
+      const firstToast = events.find((ev) => !ev.modal)
+      if (firstToast && targets.inApp) {
+        setFlash({
+          id: firstToast.id,
+          title: firstToast.title,
+          body: firstToast.body,
+          source: firstToast.source
+        })
       }
     }
     const wait = window.setTimeout(tick, 1200)
@@ -754,7 +789,7 @@ export function useAppState() {
       window.clearInterval(id)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [ready, persist, pushReminders])
+  }, [ready, persist, pushReminders, getRendererNotifyTargets])
 
   const enableNotifications = useCallback(async (): Promise<boolean> => {
     if (window.rian) {

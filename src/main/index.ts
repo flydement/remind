@@ -6,6 +6,7 @@ import {
   EMPTY_STATE,
   normalizePriority,
   resolveMigratedTheme,
+  resolveNotifyTargets,
   THEME_OPTIONS,
   type AppState,
   type NotifyEvent
@@ -372,19 +373,24 @@ function syncToRenderer(next: AppState, events: NotifyEvent[] = []): void {
   }
 }
 
+function isMainWindowForeground(): boolean {
+  return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused())
+}
+
 function tick(): void {
   const rolled = rolloverRepeats(state)
   const { state: next, events } = tickScheduler(rolled)
   if (events.length) {
     scheduleSave(next)
+    const targets = resolveNotifyTargets(next.settings.notifyChannel, isMainWindowForeground())
     for (const ev of events) {
       if (ev.modal) {
         enqueueReminder(ev)
-      } else {
+      } else if (targets.system) {
         showNative(ev)
       }
     }
-    syncToRenderer(next, events)
+    syncToRenderer(next, targets.inApp ? events : [])
   } else if (next !== state) {
     scheduleSave(next)
     syncToRenderer(next, [])

@@ -17,7 +17,13 @@ import {
   Upload,
   X
 } from 'lucide-react'
-import { THEME_OPTIONS, type CustomAppearance, type SavedCustomTheme } from '@shared/types'
+import {
+  normalizeNotifyChannel,
+  THEME_OPTIONS,
+  type CustomAppearance,
+  type NotifyChannel,
+  type SavedCustomTheme
+} from '@shared/types'
 import {
   ACCENT_PRESETS,
   APPEARANCE_COMBOS,
@@ -828,10 +834,48 @@ export default function SettingsPage({ app }: { app: ReturnType<typeof useAppSta
             }
           />
         </div>
+        <div className="switch" style={{ flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <b>提醒展示方式</b>
+            <div className="muted">
+              {normalizeNotifyChannel(s.notifyChannel) === 'smart'
+                ? '应用在前台时仅弹应用内浮窗，在后台或最小化时改发系统通知，避免重复弹窗。'
+                : normalizeNotifyChannel(s.notifyChannel) === 'inapp'
+                  ? '始终仅在应用内弹出提醒浮窗，不发送 Windows / 系统原生通知。'
+                  : '始终发送 Windows / 系统原生通知，不在应用内部重复弹出浮窗。'}
+            </div>
+          </div>
+          <div className="seg-tabs">
+            {(
+              [
+                ['smart', '智能分流'],
+                ['inapp', '仅应用内'],
+                ['system', '仅系统通知']
+              ] as [NotifyChannel, string][]
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                className={normalizeNotifyChannel(s.notifyChannel) === mode ? 'on' : ''}
+                onClick={() => {
+                  app.patch((st) => ({
+                    ...st,
+                    settings: { ...st.settings, notifyChannel: mode }
+                  }))
+                  if (mode === 'system' && !window.rian && app.notifyPerm !== 'granted') {
+                    void app.enableNotifications()
+                  }
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="switch">
           <div>
             <b>通知通道自检</b>
-            <div className="muted">立即发送一条测试通知，验证系统弹窗与提示音状态。</div>
+            <div className="muted">按当前所选提醒方式发送一条测试通知，验证弹窗与提示音状态。</div>
           </div>
           <button className="btn ghost small" onClick={() => app.testNotify()}>
             <BellRing size={13} />
