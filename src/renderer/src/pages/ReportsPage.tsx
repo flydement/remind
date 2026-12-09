@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   Edit3,
+  ExternalLink,
   FilePlus2,
   FileSpreadsheet,
   Percent,
@@ -17,16 +18,54 @@ import {
   Save,
   Trash2
 } from 'lucide-react'
-import type { ReportKind, ReportStyle } from '@shared/types'
+import type { ReportKind, ReportStyle, WorkItem } from '@shared/types'
 import { createId } from '@shared/ids'
-import { generateReport, periodOf, upsertReport } from '@shared/reports'
+import {
+  findWorkItemInReportLine,
+  generateReport,
+  periodOf,
+  upsertReport,
+  type ReportMetric,
+  type ReportPeriodFilter
+} from '@shared/reports'
 import { addDays, addMonthsClamped, formatDateTimeCn, toLocalDate } from '@shared/time'
 import PageHead from '../components/PageHead'
 import ExportExcelModal from '../components/ExportExcelModal'
-import { copyTextToClipboard } from '../clipboard'
 import type { useAppState } from '../state'
 
-export default function ReportsPage({ app }: { app: ReturnType<typeof useAppState> }) {
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const el = document.createElement('textarea')
+    el.value = text
+    el.style.position = 'fixed'
+    el.style.opacity = '0'
+    document.body.appendChild(el)
+    el.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(el)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+export default function ReportsPage({
+  app,
+  onOpenMetric,
+  onEditWork
+}: {
+  app: ReturnType<typeof useAppState>
+  onOpenMetric?: (filter: ReportPeriodFilter) => void
+  onEditWork?: (item: WorkItem) => void
+}) {
   const [kind, setKind] = useState<ReportKind>('weekly')
   const [style, setStyle] = useState<ReportStyle>('executive')
   const [offset, setOffset] = useState(0)
@@ -128,7 +167,7 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
 
   const handleCopy = async (): Promise<void> => {
     const text = `${current.title}\n\n${editingBody ?? current.body}`
-    const ok = await copyTextToClipboard(text)
+    const ok = await copyText(text)
     if (ok) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
@@ -266,63 +305,124 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
         </div>
       ) : null}
 
-      <div className="grid-4" style={{ marginBottom: 18 }}>
-        <div className="card stat">
-          <div className="stat-top">
-            <span>阶段完成率</span>
-            <div className="stat-icon primary">
-              <Percent size={15} />
+      {(() => {
+        const completionPct =
+          current.stats.completionRate ??
+          (current.stats.done + current.stats.pending > 0
+            ? Math.round((current.stats.done / (current.stats.done + current.stats.pending)) * 100)
+            : 0)
+        const refAt = isLivePreview ? targetDate.toISOString() : current.generatedAt
+        const openMetric = (metric: ReportMetric, metricLabel: string): void => {
+          onOpenMetric?.({
+            reportTitle: current.title,
+            periodStart: current.periodStart,
+            periodEnd: current.periodEnd,
+            refAt,
+            metric,
+            metricLabel
+          })
+        }
+        const bindCardAction = (metric: ReportMetric, metricLabel: string) => ({
+          role: 'button' as const,
+          tabIndex: 0,
+          onClick: () => openMetric(metric, metricLabel),
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              openMetric(metric, metricLabel)
+            }
+          }
+        })
+        return (
+          <>
+            <div className="grid-4" style={{ marginBottom: 16 }}>
+              <div
+                className="card stat stat-primary clickable"
+                title="点击跳转到工作事项，查看本期纳入完成率统计的全部任务"
+                {...bindCardAction('scope', '阶段交付明细')}
+              >
+                <div className="stat-top">
+                  <span>阶段完成率</span>
+                  <div className="stat-icon primary">
+                    <Percent size={18} />
+                  </div>
+                </div>
+                <div className="stat-bottom">
+                  <b>
+                    {completionPct}
+                    <small className="stat-unit">%</small>
+                  </b>
+                  <span className="stat-hint">待跟进 {current.stats.pending} 项 →</span>
+                </div>
+              </div>
+              <div
+                className="card stat stat-neutral clickable"
+                title="点击跳转到工作事项，查看本期新建的任务"
+                {...bindCardAction('created', '本期新建')}
+              >
+                <div className="stat-top">
+                  <span>本期新建</span>
+                  <div className="stat-icon">
+                    <FilePlus2 size={18} />
+                  </div>
+                </div>
+                <div className="stat-bottom">
+                  <b>{current.stats.created}</b>
+                  <span className="stat-hint">{kind === 'weekly' ? '本周排入 →' : '本月排入 →'}</span>
+                </div>
+              </div>
+              <div
+                className="card stat stat-forest clickable"
+                title="点击跳转到工作事项，查看本期已完成的交付任务"
+                {...bindCardAction('done', '已完成交付')}
+              >
+                <div className="stat-top">
+                  <span>已完成交付</span>
+                  <div className="stat-icon forest">
+                    <CheckCircle2 size={18} />
+                  </div>
+                </div>
+                <div className="stat-bottom">
+                  <b style={{ color: 'var(--forest)' }}>{current.stats.done}</b>
+                  <span className="stat-hint">查看已完成 →</span>
+                </div>
+              </div>
+              <div
+                className={`card stat ${current.stats.overdue > 0 ? 'stat-danger' : 'stat-neutral'} clickable`}
+                title="点击跳转到工作事项，查看本期逾期需跟进的任务"
+                {...bindCardAction('overdue', '逾期需跟进')}
+              >
+                <div className="stat-top">
+                  <span>逾期需跟进</span>
+                  <div className="stat-icon terra">
+                    <AlertCircle size={18} />
+                  </div>
+                </div>
+                <div className="stat-bottom">
+                  <b style={current.stats.overdue > 0 ? { color: 'var(--danger)' } : undefined}>
+                    {current.stats.overdue}
+                  </b>
+                  <span className="stat-hint">{current.stats.overdue > 0 ? '优先跟进 →' : '查看逾期项 →'}</span>
+                </div>
+              </div>
             </div>
-          </div>
-          <b>
-            {current.stats.completionRate ??
-              (current.stats.done + current.stats.pending > 0
-                ? Math.round((current.stats.done / (current.stats.done + current.stats.pending)) * 100)
-                : 0)}
-            %
-          </b>
-        </div>
-        <div className="card stat">
-          <div className="stat-top">
-            <span>本期新建</span>
-            <div className="stat-icon">
-              <FilePlus2 size={15} />
-            </div>
-          </div>
-          <b>{current.stats.created}</b>
-        </div>
-        <div className="card stat">
-          <div className="stat-top">
-            <span>已完成交付</span>
-            <div className="stat-icon forest">
-              <CheckCircle2 size={15} />
-            </div>
-          </div>
-          <b style={{ color: 'var(--forest)' }}>{current.stats.done}</b>
-        </div>
-        <div className="card stat">
-          <div className="stat-top">
-            <span>逾期需跟进</span>
-            <div className="stat-icon terra">
-              <AlertCircle size={15} />
-            </div>
-          </div>
-          <b style={current.stats.overdue > 0 ? { color: 'var(--danger)' } : undefined}>{current.stats.overdue}</b>
-        </div>
-      </div>
 
-      <div className="card">
-        <div className="section-head">
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <h3>{current.title}</h3>
-              {isLivePreview ? <span className="tag primary">实时草稿</span> : <span className="tag accent">已归档</span>}
-            </div>
-            <p className="muted" style={{ margin: '4px 0 0' }}>
-              {isLivePreview ? '随最新事项实时计算' : `归档于 ${formatDateTimeCn(current.generatedAt)}`} · 统计区间{' '}
-              {activePeriodLabel}
-            </p>
-          </div>
+            <div className="card">
+              <div className="section-head">
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <h3>{current.title}</h3>
+                    {isLivePreview ? (
+                      <span className="tag primary">实时草稿</span>
+                    ) : (
+                      <span className="tag accent">已归档</span>
+                    )}
+                  </div>
+                  <p className="muted" style={{ margin: '4px 0 0' }}>
+                    {isLivePreview ? '随最新事项实时计算' : `归档于 ${formatDateTimeCn(current.generatedAt)}`} ·
+                    统计区间 {activePeriodLabel}
+                  </p>
+                </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {archived ? (
               <button
@@ -368,20 +468,59 @@ export default function ReportsPage({ app }: { app: ReturnType<typeof useAppStat
           </div>
         </div>
 
-        {editingBody !== null ? (
-          <div style={{ marginTop: 12 }}>
-            <textarea
-              className="report-editor"
-              value={editingBody}
-              onChange={(e) => setEditingBody(e.target.value)}
-            />
-          </div>
-        ) : (
-          <div className="report-paper">
-            <div className="report">{current.body}</div>
-          </div>
-        )}
-      </div>
+              <div className="report-progress-row">
+                <span className="muted">本期交付进度</span>
+                <div className="sidebar-progress" style={{ flex: 1, margin: 0, height: 7 }}>
+                  <div className="sidebar-progress-bar" style={{ width: `${completionPct}%` }} />
+                </div>
+                <strong style={{ fontSize: 13, color: 'var(--forest)', fontVariantNumeric: 'tabular-nums' }}>
+                  {completionPct}%
+                </strong>
+              </div>
+
+              {editingBody !== null ? (
+                <div style={{ marginTop: 12 }}>
+                  <textarea
+                    className="report-editor"
+                    value={editingBody}
+                    onChange={(e) => setEditingBody(e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className="report-paper">
+                  <div className="report">
+                    {current.body.split('\n').map((line, idx) => {
+                      const matched = onEditWork ? findWorkItemInReportLine(line, app.state.workItems) : null
+                      if (!matched) {
+                        return (
+                          <div key={idx} className={line === '' ? 'report-line-blank' : 'report-line-text'}>
+                            {line || '\u00A0'}
+                          </div>
+                        )
+                      }
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          className="report-line-link"
+                          title={`点击查看或编辑「${matched.title}」`}
+                          onClick={() => onEditWork?.(matched)}
+                        >
+                          <span className="report-line-copy">{line}</span>
+                          <span className="report-line-cta">
+                            查看 / 编辑
+                            <ExternalLink size={12} />
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )
+      })()}
 
       <ExportExcelModal open={excelOpen} app={app} onClose={() => setExcelOpen(false)} />
     </>

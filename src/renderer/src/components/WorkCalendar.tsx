@@ -1,266 +1,250 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Play, Plus } from 'lucide-react'
 import type { WorkItem } from '@shared/types'
-import { isPastDue, isSameDay, toLocalDate, weekdayCn } from '@shared/time'
-import WorkList from './WorkList'
+import { addDays, isPastDue, isSameDay, startOfWeek, toLocalDate, weekdayCn } from '@shared/time'
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']
-
-interface CalendarDay {
-  date: Date
-  key: string
-  inMonth: boolean
-  isToday: boolean
-  items: WorkItem[]
-}
 
 export default function WorkCalendar({
   items,
   now,
-  onCreateOnDate,
-  onToggle,
   onOpen,
-  onDelete,
-  onStartFocus,
-  onTogglePin,
-  onToggleSubtask,
-  onAddSubtask,
+  onToggle,
+  onCreateForDate,
+  onReschedule,
   onCycleDoing,
   onPostponeOneDay,
-  onTagClick
+  onStartFocus
 }: {
   items: WorkItem[]
   now: Date
-  onCreateOnDate: (date: Date) => void
-  onToggle: (w: WorkItem) => void
   onOpen: (w: WorkItem) => void
-  onDelete: (w: WorkItem) => void
-  onStartFocus: (w: WorkItem) => void
-  onTogglePin: (workId: string) => void
-  onToggleSubtask: (workId: string, subtaskId: string) => void
-  onAddSubtask: (workId: string, title: string) => void
-  onCycleDoing: (w: WorkItem) => void
-  onPostponeOneDay: (w: WorkItem) => void
-  onTagClick: (tag: string) => void
+  onToggle: (w: WorkItem) => void
+  onCreateForDate: (date: Date) => void
+  onReschedule?: (workId: string, targetDate: Date) => void
+  onCycleDoing?: (w: WorkItem) => void
+  onPostponeOneDay?: (w: WorkItem) => void
+  onStartFocus?: (w: WorkItem) => void
 }) {
-  const [monthCursor, setMonthCursor] = useState(
-    () => new Date(now.getFullYear(), now.getMonth(), 1)
+  const [monthOffset, setMonthOffset] = useState(0)
+  const [selectedDayKey, setSelectedDayKey] = useState<string>(() => toLocalDate(now))
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null)
+
+  const viewMonth = useMemo(
+    () => new Date(now.getFullYear(), now.getMonth() + monthOffset, 1, 12, 0, 0, 0),
+    [now, monthOffset]
   )
-  const [selectedKey, setSelectedKey] = useState<string>(() => toLocalDate(now))
 
-  const year = monthCursor.getFullYear()
-  const month = monthCursor.getMonth()
-  const isCurrentMonth = year === now.getFullYear() && month === now.getMonth()
-
-  const itemsByDay = useMemo(() => {
+  const byDay = useMemo(() => {
     const map = new Map<string, WorkItem[]>()
     for (const w of items) {
-      const d = new Date(w.dueAt)
-      if (!Number.isFinite(d.getTime())) continue
-      const k = toLocalDate(d)
-      const list = map.get(k)
-      if (list) list.push(w)
-      else map.set(k, [w])
+      const key = toLocalDate(new Date(w.dueAt))
+      const arr = map.get(key)
+      if (arr) arr.push(w)
+      else map.set(key, [w])
     }
-    for (const list of map.values()) {
-      list.sort((a, b) => {
+    for (const arr of map.values()) {
+      arr.sort((a, b) => {
         if ((a.status === 'done') !== (b.status === 'done')) return a.status === 'done' ? 1 : -1
-        if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
-        const pa = a.priority === 'high' ? 0 : 1
-        const pb = b.priority === 'high' ? 0 : 1
-        if (pa !== pb) return pa - pb
+        if ((a.priority === 'high') !== (b.priority === 'high')) return a.priority === 'high' ? -1 : 1
         return new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()
       })
     }
     return map
   }, [items])
 
-  const cells = useMemo<CalendarDay[]>(() => {
-    const firstOfMonth = new Date(year, month, 1)
-    const firstWeekday = (firstOfMonth.getDay() + 6) % 7 // Monday = 0
-    const daysInMonth = new Date(year, month + 1, 0).getDate()
-    const totalCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7
-    const start = new Date(year, month, 1 - firstWeekday)
-
-    const out: CalendarDay[] = []
-    for (let i = 0; i < totalCells; i++) {
-      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+  const cells = useMemo(() => {
+    const first = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1, 12, 0, 0, 0)
+    const last = new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 0, 12, 0, 0, 0)
+    const gridStart = startOfWeek(first)
+    const totalDays = Math.ceil((last.getTime() - gridStart.getTime()) / 86_400_000) + 1
+    const cellCount = Math.ceil(totalDays / 7) * 7
+    return Array.from({ length: cellCount }, (_, idx) => {
+      const date = addDays(gridStart, idx)
       const key = toLocalDate(date)
-      out.push({
+      return {
         date,
         key,
-        inMonth: date.getMonth() === month,
+        inMonth: date.getMonth() === viewMonth.getMonth(),
         isToday: isSameDay(date, now),
-        items: itemsByDay.get(key) ?? []
-      })
-    }
-    return out
-  }, [year, month, now, itemsByDay])
+        tasks: byDay.get(key) ?? []
+      }
+    })
+  }, [viewMonth, now, byDay])
 
   const monthStats = useMemo(() => {
+    let total = 0
     let open = 0
-    let done = 0
-    let overdue = 0
     for (const c of cells) {
       if (!c.inMonth) continue
-      for (const w of c.items) {
-        if (w.status === 'done') done++
-        else {
-          open++
-          if (isPastDue(w.dueAt, now)) overdue++
-        }
-      }
+      total += c.tasks.length
+      open += c.tasks.filter((t) => t.status !== 'done').length
     }
-    return { open, done, overdue }
-  }, [cells, now])
+    return { total, open }
+  }, [cells])
 
-  const selectedDate = useMemo(() => {
-    const parts = selectedKey.split('-').map(Number)
-    if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
-      return new Date(parts[0], parts[1] - 1, parts[2])
-    }
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  }, [selectedKey, now])
-
-  const selectedItems = itemsByDay.get(selectedKey) ?? []
-
-  const shiftMonth = (delta: number): void => {
-    const next = new Date(year, month + delta, 1)
-    setMonthCursor(next)
-    if (next.getFullYear() === now.getFullYear() && next.getMonth() === now.getMonth()) {
-      setSelectedKey(toLocalDate(now))
-    } else {
-      setSelectedKey(toLocalDate(next))
-    }
-  }
-
-  const jumpToday = (): void => {
-    setMonthCursor(new Date(now.getFullYear(), now.getMonth(), 1))
-    setSelectedKey(toLocalDate(now))
-  }
+  const selectedCell = useMemo(() => {
+    const found = cells.find((c) => c.key === selectedDayKey)
+    if (found) return found
+    return cells.find((c) => c.isToday) ?? cells.find((c) => c.inMonth) ?? cells[0]
+  }, [cells, selectedDayKey])
 
   return (
-    <div className="calendar-layout">
-      <div className="card calendar-card">
-        <div className="calendar-head">
-          <div className="calendar-nav">
-            <button type="button" className="icon-btn" title="上个月" onClick={() => shiftMonth(-1)}>
-              <ChevronLeft size={15} />
-            </button>
-            <h3 className="calendar-month-title">
-              {year} 年 {month + 1} 月
+    <div className="cal-wrap">
+      <div className="card cal-card">
+        <div className="cal-head">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0 }}>
+              <CalendarDays size={17} color="var(--primary)" />
+              {viewMonth.getFullYear()}年{viewMonth.getMonth() + 1}月排期日历
             </h3>
-            <button type="button" className="icon-btn" title="下个月" onClick={() => shiftMonth(1)}>
-              <ChevronRight size={15} />
-            </button>
-            {!isCurrentMonth || selectedKey !== toLocalDate(now) ? (
-              <button type="button" className="btn ghost small" onClick={jumpToday}>
-                回到今天
-              </button>
-            ) : null}
+            <span className="tag primary">本月 {monthStats.total} 项</span>
+            {monthStats.open > 0 ? <span className="tag">待处理 {monthStats.open} 项</span> : null}
           </div>
-          <div className="calendar-summary">
-            <span className="tag primary">本月待办 {monthStats.open}</span>
-            <span className="tag accent">已完成 {monthStats.done}</span>
-            {monthStats.overdue > 0 ? (
-              <span className="tag danger">逾期 {monthStats.overdue}</span>
-            ) : null}
+          <div className="period-stepper">
+            <button
+              type="button"
+              className="icon-btn"
+              title="上个月"
+              onClick={() => setMonthOffset((m) => m - 1)}
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <button
+              type="button"
+              className="period-stepper-label"
+              disabled={monthOffset === 0}
+              onClick={() => {
+                setMonthOffset(0)
+                setSelectedDayKey(toLocalDate(now))
+              }}
+              title="回到本月"
+            >
+              {monthOffset === 0 ? '本月' : `${viewMonth.getFullYear()}-${String(viewMonth.getMonth() + 1).padStart(2, '0')}`}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              title="下个月"
+              onClick={() => setMonthOffset((m) => m + 1)}
+            >
+              <ChevronRight size={14} />
+            </button>
           </div>
         </div>
 
-        <div className="calendar-weekdays">
-          {WEEKDAYS.map((wd) => (
-            <div key={wd} className="calendar-weekday">
-              周{wd}
+        <div className="cal-weekdays">
+          {WEEKDAYS.map((d) => (
+            <div key={d} className="cal-weekday">
+              周{d}
             </div>
           ))}
         </div>
 
-        <div className="calendar-grid">
+        <div className="cal-grid">
           {cells.map((cell) => {
-            const isSelected = cell.key === selectedKey
-            const openCount = cell.items.filter((w) => w.status !== 'done').length
+            const isSelected = selectedCell?.key === cell.key
+            const previewTasks = cell.tasks.slice(0, 3)
+            const extraCount = cell.tasks.length - previewTasks.length
             return (
               <div
                 key={cell.key}
-                role="button"
-                tabIndex={0}
-                className={`calendar-cell ${cell.inMonth ? '' : 'outside'} ${cell.isToday ? 'today' : ''} ${
-                  isSelected ? 'selected' : ''
-                }`}
-                onClick={() => {
-                  setSelectedKey(cell.key)
-                  if (!cell.inMonth) {
-                    setMonthCursor(new Date(cell.date.getFullYear(), cell.date.getMonth(), 1))
+                className={`cal-cell ${cell.inMonth ? '' : 'out-month'} ${cell.isToday ? 'today' : ''} ${isSelected ? 'selected' : ''} ${dragOverKey === cell.key ? 'drag-over' : ''}`}
+                onClick={() => setSelectedDayKey(cell.key)}
+                onDragOver={(e) => {
+                  if (!onReschedule) return
+                  e.preventDefault()
+                  if (dragOverKey !== cell.key) setDragOverKey(cell.key)
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setDragOverKey((prev) => (prev === cell.key ? null : prev))
                   }
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    setSelectedKey(cell.key)
+                onDrop={(e) => {
+                  if (!onReschedule) return
+                  e.preventDefault()
+                  const wid = draggingId || e.dataTransfer.getData('text/plain')
+                  setDraggingId(null)
+                  setDragOverKey(null)
+                  if (wid) {
+                    onReschedule(wid, cell.date)
+                    setSelectedDayKey(cell.key)
                   }
                 }}
               >
-                <div className="calendar-cell-top">
-                  <span className="calendar-day-num">{cell.date.getDate()}</span>
-                  {openCount > 0 ? <span className="calendar-day-count">{openCount}</span> : null}
+                <div className="cal-cell-top">
+                  <span className="cal-day-num">{cell.date.getDate()}</span>
                   <button
                     type="button"
-                    className="calendar-cell-add"
+                    className="cal-add-btn"
                     title={`在 ${cell.date.getMonth() + 1}月${cell.date.getDate()}日 新建事项`}
                     onClick={(e) => {
                       e.stopPropagation()
-                      setSelectedKey(cell.key)
-                      onCreateOnDate(cell.date)
+                      onCreateForDate(cell.date)
                     }}
                   >
-                    <Plus size={11} />
+                    <Plus size={12} />
                   </button>
                 </div>
 
-                {cell.items.length > 0 ? (
-                  <>
-                    <div className="calendar-cell-pills">
-                      {cell.items.slice(0, 2).map((w) => {
-                        const isDone = w.status === 'done'
-                        const overdue = !isDone && isPastDue(w.dueAt, now)
-                        const tone = isDone
-                          ? 'done'
-                          : overdue
-                            ? 'danger'
-                            : w.priority === 'high'
-                              ? 'high'
-                              : w.status === 'doing'
-                                ? 'doing'
-                                : ''
-                        return (
-                          <button
-                            key={w.id}
-                            type="button"
-                            className={`calendar-pill ${tone}`}
-                            title={w.title}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              onOpen(w)
-                            }}
-                          >
-                            {w.title}
-                          </button>
-                        )
-                      })}
-                      {cell.items.length > 2 ? (
-                        <span className="calendar-more">+{cell.items.length - 2} 项</span>
-                      ) : null}
-                    </div>
-                    <div className="calendar-cell-dots" aria-hidden="true">
-                      {cell.items.slice(0, 4).map((w) => {
-                        const isDone = w.status === 'done'
-                        const overdue = !isDone && isPastDue(w.dueAt, now)
-                        const tone = isDone ? 'done' : overdue ? 'danger' : w.priority === 'high' ? 'high' : 'open'
-                        return <i key={w.id} className={`cal-dot ${tone}`} />
-                      })}
-                    </div>
-                  </>
+                <div className="cal-pills">
+                  {previewTasks.map((w) => {
+                    const done = w.status === 'done'
+                    const overdue = !done && isPastDue(w.dueAt, now)
+                    const tone = done
+                      ? 'done'
+                      : overdue
+                        ? 'danger'
+                        : w.priority === 'high'
+                          ? 'high'
+                          : w.status === 'doing'
+                            ? 'doing'
+                            : 'normal'
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        draggable={Boolean(onReschedule)}
+                        onDragStart={(e) => {
+                          setDraggingId(w.id)
+                          e.dataTransfer.effectAllowed = 'move'
+                          e.dataTransfer.setData('text/plain', w.id)
+                        }}
+                        onDragEnd={() => {
+                          setDraggingId(null)
+                          setDragOverKey(null)
+                        }}
+                        className={`cal-pill ${tone} ${draggingId === w.id ? 'dragging' : ''}`}
+                        title={`${w.title}${w.priority === 'high' ? '（重点）' : ''}${onReschedule ? ' · 可拖拽改期' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onOpen(w)
+                        }}
+                      >
+                        <span>{w.title}</span>
+                      </button>
+                    )
+                  })}
+                  {extraCount > 0 ? <div className="cal-more">+{extraCount} 项</div> : null}
+                </div>
+
+                {cell.tasks.length > 0 ? (
+                  <div className="cal-mobile-dots" aria-hidden="true">
+                    {cell.tasks.slice(0, 4).map((w) => (
+                      <i
+                        key={w.id}
+                        className={
+                          w.status === 'done'
+                            ? 'done'
+                            : isPastDue(w.dueAt, now) || w.priority === 'high'
+                              ? 'danger'
+                              : 'primary'
+                        }
+                      />
+                    ))}
+                  </div>
                 ) : null}
               </div>
             )
@@ -268,40 +252,102 @@ export default function WorkCalendar({
         </div>
       </div>
 
-      <div className="card">
-        <div className="section-head">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <h3 style={{ margin: 0 }}>
-              {selectedDate.getMonth() + 1}月{selectedDate.getDate()}日 周{weekdayCn(selectedDate)}
-              {isSameDay(selectedDate, now) ? ' · 今天' : ''}
-            </h3>
-            <span className="tag">{selectedItems.length} 项</span>
+      {selectedCell ? (
+        <div className="card cal-day-panel">
+          <div className="section-head" style={{ marginBottom: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <h3>
+                {selectedCell.date.getMonth() + 1}月{selectedCell.date.getDate()}日 · 周{weekdayCn(selectedCell.date)}
+              </h3>
+              {selectedCell.isToday ? <span className="tag primary">今天</span> : null}
+              <span className="tag">{selectedCell.tasks.length} 项截止</span>
+            </div>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => onCreateForDate(selectedCell.date)}
+            >
+              <Plus size={13} />
+              新建当天事项
+            </button>
           </div>
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => onCreateOnDate(selectedDate)}
-          >
-            <Plus size={13} />
-            在此日新建事项
-          </button>
+          {selectedCell.tasks.length ? (
+            <div className="work-list">
+              {selectedCell.tasks.map((w) => {
+                const isDone = w.status === 'done'
+                const isDoing = w.status === 'doing'
+                const overdue = !isDone && isPastDue(w.dueAt, now)
+                return (
+                  <div
+                    key={w.id}
+                    className={`work ${isDone ? 'done' : ''} ${isDoing ? 'doing' : ''} ${overdue ? 'overdue' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className={`check ${isDone ? 'on' : isDoing ? 'doing' : ''}`}
+                      onClick={() => onToggle(w)}
+                      title={isDone ? '标为未完成' : '标为已完成'}
+                    />
+                    <div style={{ minWidth: 0, cursor: 'pointer' }} onClick={() => onOpen(w)}>
+                      <div className="title">
+                        <span className="title-text">{w.title}</span>
+                        {!isDone && w.priority === 'high' ? <span className="tag danger">重点</span> : null}
+                        {isDoing ? <span className="tag primary">进行中</span> : null}
+                        {overdue ? <span className="tag danger">已逾期</span> : null}
+                        {w.tags.map((t) => (
+                          <span key={t} className="tag">
+                            #{t}
+                          </span>
+                        ))}
+                      </div>
+                      {w.notes.trim() ? <div className="work-note-line">{w.notes.trim()}</div> : null}
+                    </div>
+                    <div className="work-actions">
+                      {!isDone && onCycleDoing ? (
+                        <button
+                          type="button"
+                          className="btn ghost small"
+                          title={isDoing ? '暂停推进' : '开始推进'}
+                          onClick={() => onCycleDoing(w)}
+                        >
+                          {isDoing ? '暂停' : '推进'}
+                        </button>
+                      ) : null}
+                      {!isDone && onPostponeOneDay ? (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="顺延 1 天"
+                          onClick={() => onPostponeOneDay(w)}
+                        >
+                          <CalendarPlus size={14} />
+                        </button>
+                      ) : null}
+                      {!isDone && onStartFocus ? (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          title="开始番茄专注"
+                          onClick={() => onStartFocus(w)}
+                        >
+                          <Play size={14} />
+                        </button>
+                      ) : null}
+                      <button type="button" className="btn ghost small" onClick={() => onOpen(w)}>
+                        编辑
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="empty" style={{ padding: '16px 8px' }}>
+              这一天暂无截止事项，点击右上角「新建当天事项」即可快速排期。
+            </div>
+          )}
         </div>
-        <WorkList
-          items={selectedItems}
-          now={now}
-          empty="这一天暂无排期事项，点击右上角即可为当天安排任务。"
-          onToggle={onToggle}
-          onOpen={onOpen}
-          onDelete={onDelete}
-          onStartFocus={onStartFocus}
-          onTogglePin={onTogglePin}
-          onToggleSubtask={onToggleSubtask}
-          onAddSubtask={onAddSubtask}
-          onCycleDoing={onCycleDoing}
-          onPostponeOneDay={onPostponeOneDay}
-          onTagClick={onTagClick}
-        />
-      </div>
+      ) : null}
     </div>
   )
 }

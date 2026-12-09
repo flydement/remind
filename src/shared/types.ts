@@ -9,7 +9,16 @@ export type RepeatRule = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'
 export type QuoteKind = 'motivation' | 'riddle' | 'joke'
 export type ReportKind = 'weekly' | 'monthly'
 export type ReportStyle = 'executive' | 'concise' | 'warm'
-export type ThemeMode = 'slate' | 'eyecare' | 'minimal' | 'cute' | 'pinkcat' | 'cartoon' | 'paper' | 'dark'
+export type ThemeMode =
+  | 'slate'
+  | 'guangsheng'
+  | 'eyecare'
+  | 'minimal'
+  | 'cute'
+  | 'pinkcat'
+  | 'cartoon'
+  | 'paper'
+  | 'dark'
 export type PageId = 'today' | 'work' | 'reports' | 'quotes' | 'health' | 'settings'
 
 export interface ThemeOption {
@@ -23,11 +32,24 @@ export interface ThemeOption {
   metaColor: string
 }
 
+export const DEFAULT_THEME: ThemeMode = 'guangsheng'
+export const DEFAULT_THEME_VERSION = 2
+
 export const THEME_OPTIONS: ThemeOption[] = [
+  {
+    id: 'guangsheng',
+    name: '广晟风华',
+    badge: '默认',
+    desc: '中国红配国际绿双主色，融合大晟 IP 与 FAITH 经营理念，庄重大气兼具智造活力',
+    hint: '中国红 · 国际绿',
+    colors: ['#f9f7f6', '#00a651', '#e60012'],
+    windowBg: '#F9F7F6',
+    metaColor: '#e60012'
+  },
   {
     id: 'slate',
     name: '严谨商务',
-    badge: '默认',
+    badge: '商务',
     desc: '冷灰蓝高对比度界面，层级清晰、利落专业',
     hint: '结构清晰',
     colors: ['#f4f6f9', '#0f172a', '#2563eb'],
@@ -107,7 +129,22 @@ export const THEME_OPTIONS: ThemeOption[] = [
 ]
 
 export function normalizeTheme(raw: unknown): ThemeMode {
-  return THEME_OPTIONS.some((t) => t.id === raw) ? (raw as ThemeMode) : 'slate'
+  return THEME_OPTIONS.some((t) => t.id === raw) ? (raw as ThemeMode) : DEFAULT_THEME
+}
+
+export function resolveMigratedTheme(
+  settings: Partial<AppSettings> | undefined,
+  hasActiveCustomTheme = false
+): ThemeMode {
+  const prevVersion = settings?.defaultThemeVersion ?? 1
+  if (
+    prevVersion < DEFAULT_THEME_VERSION &&
+    !hasActiveCustomTheme &&
+    (settings?.theme === undefined || settings.theme === 'slate')
+  ) {
+    return DEFAULT_THEME
+  }
+  return normalizeTheme(settings?.theme)
 }
 
 export interface SubtaskItem {
@@ -120,9 +157,43 @@ export interface WorkNotify {
   enabled: boolean
   advanceDays: number
   time: string
+  /** Optional multiple reminder times per day (e.g. ['09:00', '14:00', '17:30']). When omitted or length <= 1, `time` is used. */
+  times?: string[]
   frequency: NotifyFrequency
   lastFiredAt?: string
   snoozedUntil?: string
+}
+
+const VALID_HM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+export function normalizeNotifyTimes(times: string[] | undefined, fallbackTime = '09:00'): string[] {
+  const safeFallback = VALID_HM_RE.test(fallbackTime) ? fallbackTime : '09:00'
+  if (!Array.isArray(times) || times.length === 0) return [safeFallback]
+  const unique = Array.from(new Set(times.filter((t) => typeof t === 'string' && VALID_HM_RE.test(t)))).sort()
+  return unique.length > 0 ? unique : [safeFallback]
+}
+
+export function buildDefaultNotifyTimes(baseTime: string, count: number): string[] {
+  const safeBase = VALID_HM_RE.test(baseTime) ? baseTime : '09:00'
+  const target = Math.max(1, Math.min(4, Math.round(count)))
+  if (target === 1) return [safeBase]
+  const presetsByCount: Record<number, string[]> = {
+    2: ['09:30', '15:30'],
+    3: ['09:30', '14:00', '17:30'],
+    4: ['09:00', '11:30', '14:30', '17:30']
+  }
+  const pool = presetsByCount[target] ?? ['09:30', '15:30']
+  const result = [safeBase]
+  for (const candidate of pool) {
+    if (result.length >= target) break
+    if (!result.includes(candidate)) result.push(candidate)
+  }
+  const extra = ['09:00', '11:00', '14:00', '16:30', '18:00']
+  for (const candidate of extra) {
+    if (result.length >= target) break
+    if (!result.includes(candidate)) result.push(candidate)
+  }
+  return result.sort()
 }
 
 export interface WorkItem {
@@ -179,8 +250,28 @@ export interface HealthReminder {
   workStart: string
   workEnd: string
   lastFiredAt?: string
-  todayDate?: string
-  todayCount?: number
+}
+
+export interface CustomAppearance {
+  accentColor?: string
+  bgColor?: string
+  sidebarColor?: string
+  bgImage?: string
+  bgOverlay?: number
+  bgBlur?: number
+  cardOpacity?: number
+  logoImage?: string
+  brandName?: string
+  brandSubtitle?: string
+}
+
+export interface SavedCustomTheme {
+  id: string
+  name: string
+  /** @deprecated Kept optional for backward compatibility; custom themes now render independently. */
+  baseTheme?: ThemeMode
+  appearance: CustomAppearance
+  createdAt: string
 }
 
 export interface AppSettings {
@@ -189,11 +280,15 @@ export interface AppSettings {
   workStart: string
   workEnd: string
   theme?: ThemeMode
+  defaultThemeVersion?: number
   dndUntil?: string
   focusMinutesDefault?: number
   department?: string
   owner?: string
   healthCatalogVersion?: number
+  customAppearance?: CustomAppearance
+  customThemes?: SavedCustomTheme[]
+  activeCustomThemeId?: string
 }
 
 export interface FocusStats {
@@ -288,7 +383,8 @@ export const EMPTY_STATE: AppState = {
     sound: true,
     workStart: '09:00',
     workEnd: '18:30',
-    theme: 'slate',
+    theme: DEFAULT_THEME,
+    defaultThemeVersion: DEFAULT_THEME_VERSION,
     focusMinutesDefault: 25
   },
   reports: [],

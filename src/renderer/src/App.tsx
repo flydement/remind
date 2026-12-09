@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  Award,
   Bell,
   BellOff,
+  BellRing,
   BookOpenText,
-  Calendar,
   Cat,
   Check,
+  ChevronDown,
   ClipboardList,
   Eye,
   Heart,
@@ -14,6 +16,8 @@ import {
   Minimize2,
   Moon,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   Search,
@@ -25,15 +29,18 @@ import {
   X
 } from 'lucide-react'
 import { THEME_OPTIONS, type PageId, type ThemeMode, type WorkItem } from '@shared/types'
+import type { ReportPeriodFilter } from '@shared/reports'
 import { pad2, weekdayCn } from '@shared/time'
 import { useAppState } from './state'
 import { setBaseTitle } from './notify'
-import logoSvg from './assets/logo.svg'
-import pinkCatAvatar from './assets/pink-cat-avatar.svg'
+import { getThemeLogo } from './themeAssets'
 import pinkCatPeeker from './assets/pink-cat-peeker.svg'
 import pinkCatCorner from './assets/pink-cat-corner.svg'
+import guangshengLogo from './assets/guangsheng-logo.png'
+import guangshengPeeker from './assets/guangsheng-peeker.png'
 import CommandPalette from './components/CommandPalette'
 import ExportExcelModal from './components/ExportExcelModal'
+import ShortcutsModal from './components/ShortcutsModal'
 import WorkEditor from './components/WorkEditor'
 import TodayPage from './pages/TodayPage'
 import WorkPage, { type WorkFilter } from './pages/WorkPage'
@@ -57,6 +64,7 @@ const THEME_NAME: Record<ThemeMode, string> = Object.fromEntries(
 
 const THEME_ICON: Record<ThemeMode, typeof Sun> = {
   slate: Sun,
+  guangsheng: Award,
   eyecare: Eye,
   minimal: Minimize2,
   cute: Heart,
@@ -70,14 +78,31 @@ export default function App() {
   const app = useAppState()
   const [page, setPage] = useState<PageId>('today')
   const [workFilter, setWorkFilter] = useState<WorkFilter | null>(null)
+  const [reportWorkFilter, setReportWorkFilter] = useState<ReportPeriodFilter | null>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [themeMenuOpen, setThemeMenuOpen] = useState(false)
   const [mobileThemeOpen, setMobileThemeOpen] = useState(false)
   const [globalEditing, setGlobalEditing] = useState<WorkItem | null>(null)
   const [globalExcelOpen, setGlobalExcelOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('rian-sidebar-collapsed') === '1'
+    } catch {
+      return false
+    }
+  })
   const themePopRef = useRef<HTMLDivElement | null>(null)
   const mobileThemeRef = useRef<HTMLDivElement | null>(null)
   const mainRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rian-sidebar-collapsed', sidebarCollapsed ? '1' : '0')
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarCollapsed])
 
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 })
@@ -101,6 +126,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        setShortcutsOpen(false)
         setCmdOpen((v) => !v)
         return
       }
@@ -113,6 +139,10 @@ export default function App() {
         return
       }
       if (e.key === 'Escape') {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false)
+          return
+        }
         if (themeMenuOpen || mobileThemeOpen) {
           setThemeMenuOpen(false)
           setMobileThemeOpen(false)
@@ -134,9 +164,23 @@ export default function App() {
         !e.ctrlKey &&
         !e.metaKey &&
         !e.altKey &&
-        e.key.toLowerCase() === 'n' &&
+        e.key === '?' &&
         !cmdOpen &&
         !globalEditing
+      ) {
+        e.preventDefault()
+        setShortcutsOpen((v) => !v)
+        return
+      }
+      if (
+        !editable &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'n' &&
+        !cmdOpen &&
+        !globalEditing &&
+        !shortcutsOpen
       ) {
         const input = document.querySelector<HTMLInputElement>('[data-quick-composer="true"]')
         if (input) {
@@ -153,10 +197,19 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [app.reminder, app.dismissReminder, cmdOpen, globalEditing, themeMenuOpen, mobileThemeOpen])
+  }, [app.reminder, app.dismissReminder, cmdOpen, globalEditing, shortcutsOpen, themeMenuOpen, mobileThemeOpen])
 
   const goWorkWithFilter = (f: WorkFilter): void => {
+    setReportWorkFilter(null)
     setWorkFilter(f)
+    setPage('work')
+  }
+
+  const goWorkFromReport = (rf: ReportPeriodFilter): void => {
+    const initialStatus: WorkFilter =
+      rf.metric === 'done' ? 'done' : rf.metric === 'overdue' ? 'overdue' : 'all'
+    setWorkFilter(initialStatus)
+    setReportWorkFilter(rf)
     setPage('work')
   }
 
@@ -175,23 +228,43 @@ export default function App() {
         )
       : 0
 
+  const custom = app.customAppearance
+  const isPinkCat = app.theme === 'pinkcat'
+  const isGuangsheng = app.theme === 'guangsheng'
+  const brandName = custom?.brandName || (isGuangsheng ? '广晟工作助手' : '小猫工作助手')
+  const brandSubtitle =
+    custom?.brandSubtitle ||
+    (isGuangsheng
+      ? 'FAITH 理念 · 广聚英才 晟启未来'
+      : isPinkCat
+        ? '粉萌喵喵 · 治愈陪伴中'
+        : '日程追踪与效率中枢')
+
   useEffect(() => {
     if (app.focusTimer.active) {
       const clock = `${pad2(focusMin)}:${pad2(focusSec)}`
       const prefix = app.focusTimer.paused ? '⏸' : app.focusTimer.mode === 'focus' ? '⏱' : '☕'
       const stateText = app.focusTimer.paused ? '已暂停' : app.focusTimer.mode === 'focus' ? '专注中' : '休息中'
-      setBaseTitle(`${prefix} ${clock} ${stateText} · 小猫工作助手`)
+      setBaseTitle(`${prefix} ${clock} ${stateText} · ${brandName}`)
     } else if (app.stats.unreadInbox > 0) {
-      setBaseTitle(`(${app.stats.unreadInbox}) 小猫工作助手 · 任务与效率中枢`)
+      setBaseTitle(`(${app.stats.unreadInbox}) ${brandName} · ${brandSubtitle}`)
     } else {
-      setBaseTitle('小猫工作助手 · 任务与效率中枢')
+      setBaseTitle(`${brandName} · ${brandSubtitle}`)
     }
-  }, [app.focusTimer.active, app.focusTimer.paused, app.focusTimer.mode, focusMin, focusSec, app.stats.unreadInbox])
+  }, [
+    app.focusTimer.active,
+    app.focusTimer.paused,
+    app.focusTimer.mode,
+    focusMin,
+    focusSec,
+    app.stats.unreadInbox,
+    brandName,
+    brandSubtitle
+  ])
 
   const focusPresets = Array.from(new Set([15, app.defaultFocusMinutes, 45])).sort((a, b) => a - b)
-  const ThemeIcon = THEME_ICON[app.theme] ?? Sun
-  const isPinkCat = app.theme === 'pinkcat'
-  const activeLogo = isPinkCat ? pinkCatAvatar : logoSvg
+  const ThemeIcon = THEME_ICON[app.theme] ?? Award
+  const activeLogo = custom?.logoImage || getThemeLogo(app.theme)
   const pinkCatMood = app.focusTimer.active
     ? app.focusTimer.mode === 'focus'
       ? '专注中，喵喵陪你冲刺~'
@@ -201,20 +274,57 @@ export default function App() {
       : app.stats.open === 0 && totalTasks > 0
         ? '任务全清空，奖励小鱼干！'
         : '今天也要元气满满喵~'
+  const guangshengMood = app.focusTimer.active
+    ? app.focusTimer.mode === 'focus'
+      ? '聚焦主业，大晟陪你冲刺！'
+      : '张弛有度，蓄力再出发！'
+    : app.stats.overdue > 0
+      ? `行胜于言，先攻克 ${app.stats.overdue} 项逾期！`
+      : app.stats.open === 0 && totalTasks > 0
+        ? '追求卓越，今日任务已全清！'
+        : '敢干敢拼敢创，高效推进！'
+
+  const activeThemeObj = THEME_OPTIONS.find((t) => t.id === app.theme) ?? THEME_OPTIONS[0]
 
   return (
-    <div className="app">
+    <div className={`app ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+      {custom?.bgImage ? (
+        <div className="custom-bg-layer" aria-hidden="true">
+          <img className="custom-bg-img" src={custom.bgImage} alt="" />
+          <div className="custom-bg-scrim" />
+        </div>
+      ) : null}
       <aside className="sidebar">
         <div className="brand">
-          <img className={`brand-mark ${isPinkCat ? 'pinkcat-brand-mark' : ''}`} src={activeLogo} alt="小猫工作助手" />
+          <img
+            className={`brand-mark ${
+              isGuangsheng && !custom?.logoImage
+                ? 'guangsheng-brand-mark'
+                : isPinkCat && !custom?.logoImage
+                  ? 'pinkcat-brand-mark'
+                  : ''
+            }`}
+            src={activeLogo}
+            alt={brandName}
+            onClick={() => setPage('today')}
+            style={{ cursor: 'pointer' }}
+          />
           <div className="brand-text">
-            <h1>小猫工作助手</h1>
-            <p>{isPinkCat ? '粉萌喵喵 · 治愈陪伴中' : '日程追踪与效率中枢'}</p>
+            <h1>{brandName}</h1>
+            <p>{brandSubtitle}</p>
           </div>
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            onClick={() => setSidebarCollapsed((v) => !v)}
+            title={sidebarCollapsed ? '展开左侧菜单' : '收起侧边栏（小屏腾出更多空间）'}
+          >
+            {sidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
         </div>
 
         <button className="cmd-trigger" onClick={() => setCmdOpen(true)} title="打开快捷命令面板 (Ctrl+K)">
-          <Search size={14} />
+          <Search size={16} />
           <span>搜索或执行命令...</span>
           <kbd className="kbd">Ctrl K</kbd>
         </button>
@@ -228,12 +338,16 @@ export default function App() {
               <button
                 key={item.id}
                 className={page === item.id ? 'active' : ''}
+                title={sidebarCollapsed ? item.label : undefined}
                 onClick={() => {
-                  if (item.id === 'work') setWorkFilter(null)
+                  if (item.id === 'work') {
+                    setWorkFilter(null)
+                    setReportWorkFilter(null)
+                  }
                   setPage(item.id)
                 }}
               >
-                <Icon size={16} />
+                <Icon size={19} strokeWidth={page === item.id ? 2.2 : 1.9} />
                 <span className="label">{item.label}</span>
                 {showWorkBadge ? (
                   <span className={`nav-badge ${app.stats.overdue > 0 ? 'warn' : ''}`}>{app.stats.open}</span>
@@ -245,8 +359,21 @@ export default function App() {
           })}
         </nav>
 
-        <div className={isPinkCat ? 'focus-shell pinkcat-focus-shell' : 'focus-shell'}>
-          {isPinkCat ? (
+        <div
+          className={
+            isGuangsheng
+              ? 'focus-shell guangsheng-focus-shell'
+              : isPinkCat
+                ? 'focus-shell pinkcat-focus-shell'
+                : 'focus-shell'
+          }
+        >
+          {isGuangsheng ? (
+            <div className="guangsheng-peeker-wrap" aria-hidden="true">
+              <span className="guangsheng-speech">{guangshengMood}</span>
+              <img className="guangsheng-peeker-img" src={guangshengPeeker} alt="" />
+            </div>
+          ) : isPinkCat ? (
             <div className="pinkcat-peeker-wrap" aria-hidden="true">
               <span className="pinkcat-speech">{pinkCatMood}</span>
               <img className="pinkcat-peeker-img" src={pinkCatPeeker} alt="" />
@@ -257,7 +384,7 @@ export default function App() {
               <>
                 <div className="focus-widget-top">
                   <span className="focus-mode-tag">
-                    <Timer size={12} />
+                    <Timer size={13} />
                     {app.focusTimer.mode === 'focus' ? '专注中' : '休息中'}
                   </span>
                   <span className="focus-clock">
@@ -279,18 +406,18 @@ export default function App() {
                 </div>
                 <div className="focus-actions">
                   <button className="mini-btn" onClick={app.pauseResumeFocus}>
-                    {app.focusTimer.paused ? <Play size={12} /> : <Pause size={12} />}
+                    {app.focusTimer.paused ? <Play size={13} /> : <Pause size={13} />}
                     {app.focusTimer.paused ? '继续' : '暂停'}
                   </button>
                   <button
                     className="mini-btn ghost"
+                    title="延长 5 分钟"
                     onClick={() => app.extendFocus(5)}
-                    title="延长当前计时 5 分钟"
                   >
                     +5m
                   </button>
-                  <button className="mini-btn ghost" onClick={app.stopFocus} title="结束本次计时">
-                    <Square size={11} />
+                  <button className="mini-btn ghost" onClick={app.stopFocus}>
+                    <Square size={12} />
                     结束
                   </button>
                 </div>
@@ -307,7 +434,7 @@ export default function App() {
                     onClick={() => app.startFocus(app.defaultFocusMinutes)}
                     title={`开启 ${app.defaultFocusMinutes} 分钟专注`}
                   >
-                    <Play size={12} />
+                    <Play size={13} />
                     开始
                   </button>
                 </div>
@@ -331,24 +458,63 @@ export default function App() {
 
         <div className="sidebar-foot" ref={themePopRef} style={{ position: 'relative' }}>
           {themeMenuOpen ? (
-            <div className="theme-popover" role="menu">
-              <div className="theme-popover-title">快速切换外观</div>
-              {THEME_OPTIONS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`theme-pop-item ${app.theme === t.id ? 'active' : ''}`}
-                  onClick={() => {
-                    app.setTheme(t.id)
-                    setThemeMenuOpen(false)
-                  }}
-                >
-                  <i style={{ background: t.colors[2] }} />
-                  <span>{t.name}</span>
-                  <em>{t.badge}</em>
-                  {app.theme === t.id ? <Check size={12} color="var(--primary)" /> : null}
-                </button>
-              ))}
+            <div className="theme-popover theme-popover-grid" role="menu">
+              <div className="theme-popover-title">
+                切换外观主题（{THEME_OPTIONS.length} 套内置
+                {app.customThemes.length > 0 ? ` + ${app.customThemes.length} 套自定义` : ''}）
+              </div>
+              <div className="theme-pop-list">
+                {THEME_OPTIONS.map((t) => {
+                  const isActive = !app.activeCustomThemeId && app.theme === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`theme-pop-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        app.setTheme(t.id)
+                        setThemeMenuOpen(false)
+                      }}
+                    >
+                      <i style={{ background: t.colors[2] }} />
+                      <span>{t.name}</span>
+                      {isActive ? <Check size={13} color="var(--primary)" /> : <em>{t.badge}</em>}
+                    </button>
+                  )
+                })}
+                {app.customThemes.map((ct) => {
+                  const isActive = app.activeCustomThemeId === ct.id
+                  return (
+                    <button
+                      key={ct.id}
+                      type="button"
+                      className={`theme-pop-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        app.selectCustomTheme(ct.id)
+                        setThemeMenuOpen(false)
+                      }}
+                    >
+                      <i style={{ background: ct.appearance.accentColor ?? '#2563eb' }} />
+                      <span>{ct.name}</span>
+                      {isActive ? <Check size={13} color="var(--primary)" /> : <em>自定义</em>}
+                    </button>
+                  )
+                })}
+              </div>
+              <button
+                type="button"
+                className="theme-pop-custom-btn"
+                onClick={() => {
+                  setThemeMenuOpen(false)
+                  setPage('settings')
+                  window.setTimeout(() => {
+                    document.getElementById('custom-appearance-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }, 60)
+                }}
+              >
+                <Sparkles size={13} />
+                <span>管理 / 新建自定义主题</span>
+              </button>
             </div>
           ) : null}
 
@@ -356,37 +522,36 @@ export default function App() {
             <span>
               {app.now.getMonth() + 1}月{app.now.getDate()}日 周{weekdayCn(app.now)}
             </span>
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-              <button
-                className={`foot-icon-btn ${app.stats.dndActive ? 'active-warn' : ''}`}
-                onClick={() => app.setDndMinutes(app.stats.dndActive ? 0 : 60)}
-                title={app.stats.dndActive ? '勿扰开启中（点击恢复提醒）' : '开启 60 分钟勿扰'}
-              >
-                {app.stats.dndActive ? <BellOff size={13} /> : <Calendar size={13} />}
-              </button>
-              <button
-                className={`foot-icon-btn ${themeMenuOpen ? 'active' : ''}`}
-                onClick={() => setThemeMenuOpen((v) => !v)}
-                title={`当前主题：${THEME_NAME[app.theme]}（点击展开 ${THEME_OPTIONS.length} 套主题）`}
-              >
-                <ThemeIcon size={13} />
-              </button>
-            </div>
+            <button
+              className={`foot-pill-btn ${app.stats.dndActive ? 'active-warn' : ''}`}
+              onClick={() => app.setDndMinutes(app.stats.dndActive ? 0 : 60)}
+              title={app.stats.dndActive ? '勿扰开启中（点击恢复提醒）' : '开启 60 分钟勿扰'}
+            >
+              {app.stats.dndActive ? <BellOff size={12} /> : <BellRing size={12} />}
+              <span>{app.stats.dndActive ? '勿扰中' : '勿扰'}</span>
+            </button>
           </div>
           <div className="sidebar-progress">
             <div className="sidebar-progress-bar" style={{ width: `${progressPct}%` }} />
           </div>
-          <div className="sidebar-summary">
-            <span>待处理 {app.stats.open} 项</span>
-            <span>
+          <div className="sidebar-foot-bottom">
+            <span className="sidebar-summary-text">
               {app.stats.overdue > 0 ? (
-                <em className="text-danger">逾期 {app.stats.overdue}</em>
-              ) : totalTasks > 0 ? (
-                `完成率 ${progressPct}%`
+                <em className="text-danger">逾期 {app.stats.overdue} 项</em>
               ) : (
-                THEME_NAME[app.theme]
+                `完成率 ${progressPct}%`
               )}
             </span>
+            <button
+              type="button"
+              className={`theme-switch-pill ${themeMenuOpen ? 'active' : ''}`}
+              onClick={() => setThemeMenuOpen((v) => !v)}
+              title={`当前主题：${app.activeCustomTheme?.name ?? THEME_NAME[app.theme]}（点击快速切换）`}
+            >
+              <i style={{ background: custom?.accentColor ?? activeThemeObj.colors[2] }} />
+              <span>{app.activeCustomTheme?.name ?? activeThemeObj.name}</span>
+              <ChevronDown size={12} />
+            </button>
           </div>
         </div>
       </aside>
@@ -394,8 +559,8 @@ export default function App() {
       <main className="main" ref={mainRef}>
         <header className="mobile-topbar">
           <div className="mobile-brand" onClick={() => setPage('today')}>
-            <img src={activeLogo} alt="小猫工作助手" />
-            <span>小猫工作助手</span>
+            <img src={activeLogo} alt={brandName} />
+            <span>{brandName}</span>
           </div>
           <div className="mobile-actions" ref={mobileThemeRef}>
             {app.focusTimer.active ? (
@@ -430,98 +595,93 @@ export default function App() {
             {mobileThemeOpen ? (
               <div className="theme-popover mobile-theme-popover" role="menu">
                 <div className="theme-popover-title">切换外观主题</div>
-                {THEME_OPTIONS.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`theme-pop-item ${app.theme === t.id ? 'active' : ''}`}
-                    onClick={() => {
-                      app.setTheme(t.id)
-                      setMobileThemeOpen(false)
-                    }}
-                  >
-                    <i style={{ background: t.colors[2] }} />
-                    <span>{t.name}</span>
-                    <em>{t.badge}</em>
-                    {app.theme === t.id ? <Check size={12} color="var(--primary)" /> : null}
-                  </button>
-                ))}
+                {THEME_OPTIONS.map((t) => {
+                  const isActive = !app.activeCustomThemeId && app.theme === t.id
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`theme-pop-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        app.setTheme(t.id)
+                        setMobileThemeOpen(false)
+                      }}
+                    >
+                      <i style={{ background: t.colors[2] }} />
+                      <span>{t.name}</span>
+                      <em>{t.badge}</em>
+                      {isActive ? <Check size={12} color="var(--primary)" /> : null}
+                    </button>
+                  )
+                })}
+                {app.customThemes.map((ct) => {
+                  const isActive = app.activeCustomThemeId === ct.id
+                  return (
+                    <button
+                      key={ct.id}
+                      type="button"
+                      className={`theme-pop-item ${isActive ? 'active' : ''}`}
+                      onClick={() => {
+                        app.selectCustomTheme(ct.id)
+                        setMobileThemeOpen(false)
+                      }}
+                    >
+                      <i style={{ background: ct.appearance.accentColor ?? '#2563eb' }} />
+                      <span>{ct.name}</span>
+                      <em>自定义</em>
+                      {isActive ? <Check size={12} color="var(--primary)" /> : null}
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  className="theme-pop-custom-btn"
+                  onClick={() => {
+                    setMobileThemeOpen(false)
+                    setPage('settings')
+                    window.setTimeout(() => {
+                      document
+                        .getElementById('custom-appearance-card')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }, 60)
+                  }}
+                >
+                  <Sparkles size={13} />
+                  <span>管理 / 新建自定义主题</span>
+                </button>
               </div>
             ) : null}
           </div>
         </header>
 
         <div className="page-wrap" key={page}>
-          {app.focusTimer.active ? (
-            <div className="focus-live-bar" role="region" aria-label="当前专注计时">
-              <div className="focus-live-main">
-                <span className={`tag ${app.focusTimer.mode === 'focus' ? 'primary' : 'accent'}`}>
-                  <Timer size={12} />
-                  {app.focusTimer.paused
-                    ? '已暂停'
-                    : app.focusTimer.mode === 'focus'
-                      ? '专注中'
-                      : '休息中'}
-                </span>
-                <strong className="focus-live-clock">
-                  {pad2(focusMin)}:{pad2(focusSec)}
-                </strong>
-                {focusWork ? (
-                  <button
-                    type="button"
-                    className="focus-live-task"
-                    title={`点击查看或编辑：${focusWork.title}`}
-                    onClick={() => setGlobalEditing(focusWork)}
-                  >
-                    {focusWork.title}
-                  </button>
-                ) : (
-                  <span className="muted">沉浸计时 · 已完成 {focusPct}%</span>
-                )}
-              </div>
-              <div className="focus-live-actions">
-                <button type="button" className="btn ghost small" onClick={app.pauseResumeFocus}>
-                  {app.focusTimer.paused ? <Play size={12} /> : <Pause size={12} />}
-                  {app.focusTimer.paused ? '继续' : '暂停'}
-                </button>
-                <button
-                  type="button"
-                  className="btn ghost small"
-                  onClick={() => app.extendFocus(5)}
-                  title="延长 5 分钟"
-                >
-                  +5m
-                </button>
-                {focusWork && focusWork.status !== 'done' ? (
-                  <button
-                    type="button"
-                    className="btn forest small"
-                    onClick={() => {
-                      app.setWorkStatus(focusWork.id, 'done')
-                      app.stopFocus()
-                    }}
-                  >
-                    <Check size={12} />
-                    完成事项
-                  </button>
-                ) : null}
-                <button type="button" className="btn ghost small" onClick={app.stopFocus}>
-                  <Square size={11} />
-                  结束
-                </button>
-              </div>
-              <div className="focus-live-progress" aria-hidden="true">
-                <div style={{ width: `${focusPct}%` }} />
-              </div>
-            </div>
-          ) : null}
           {page === 'today' && <TodayPage app={app} go={setPage} goWorkWithFilter={goWorkWithFilter} />}
-          {page === 'work' && <WorkPage app={app} initialFilter={workFilter} />}
-          {page === 'reports' && <ReportsPage app={app} />}
+          {page === 'work' && (
+            <WorkPage
+              app={app}
+              initialFilter={workFilter}
+              reportFilter={reportWorkFilter}
+              onClearReportFilter={() => setReportWorkFilter(null)}
+              onBackToReports={() => {
+                setReportWorkFilter(null)
+                setPage('reports')
+              }}
+            />
+          )}
+          {page === 'reports' && (
+            <ReportsPage app={app} onOpenMetric={goWorkFromReport} onEditWork={(w) => setGlobalEditing(w)} />
+          )}
           {page === 'quotes' && <QuotesPage app={app} />}
           {page === 'health' && <HealthPage app={app} />}
           {page === 'settings' && <SettingsPage app={app} />}
-          {isPinkCat ? (
+          {isGuangsheng ? (
+            <div className="guangsheng-footer-companion" aria-hidden="true">
+              <img className="guangsheng-footer-logo" src={guangshengLogo} alt="" />
+              <span>
+                <b>广晟控股</b> · <em>FAITH 经营理念</em> · 广聚天下英才，晟启美好未来
+              </span>
+            </div>
+          ) : isPinkCat ? (
             <div className="pinkcat-footer-companion" aria-hidden="true">
               <img className="pinkcat-corner-art" src={pinkCatCorner} alt="" />
               <span>喵喵一直在角落为你加油，记得按时喝水、保护眼睛哦～</span>
@@ -541,7 +701,10 @@ export default function App() {
               key={item.id}
               className={page === item.id ? 'active' : ''}
               onClick={() => {
-                if (item.id === 'work') setWorkFilter(null)
+                if (item.id === 'work') {
+                  setWorkFilter(null)
+                  setReportWorkFilter(null)
+                }
                 setPage(item.id)
               }}
             >
@@ -624,9 +787,14 @@ export default function App() {
         go={setPage}
         onEditWork={(w) => setGlobalEditing(w)}
         onOpenExcel={() => setGlobalExcelOpen(true)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
       />
 
       <ExportExcelModal open={globalExcelOpen} app={app} onClose={() => setGlobalExcelOpen(false)} />
+
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       {globalEditing ? (
         <WorkEditor

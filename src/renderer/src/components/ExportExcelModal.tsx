@@ -140,6 +140,27 @@ export default function ExportExcelModal({
           <div className="field">
             <label>总结月份（自动关联下月计划）</label>
             <input type="month" value={monthStr} onChange={(e) => setMonthStr(e.target.value)} />
+            <div className="preset-pills">
+              {(
+                [
+                  [-1, '上月'],
+                  [0, '本月'],
+                  [1, '下月']
+                ] as const
+              ).map(([delta, label]) => {
+                const target = toMonthInput(new Date(app.now.getFullYear(), app.now.getMonth() + delta, 1))
+                return (
+                  <button
+                    key={label}
+                    type="button"
+                    className={`preset-pill ${monthStr === target ? 'active' : ''}`}
+                    onClick={() => setMonthStr(target)}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
           </div>
           <div className="field">
             <label>部门名称（第一列合并单元格）</label>

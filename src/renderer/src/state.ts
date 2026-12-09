@@ -1,6 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AppState, NotifyEvent, ThemeMode, WorkItem, WorkStatus } from '@shared/types'
-import { EMPTY_STATE, normalizePriority, normalizeTheme, THEME_OPTIONS } from '@shared/types'
+import type {
+  AppState,
+  CustomAppearance,
+  NotifyEvent,
+  SavedCustomTheme,
+  ThemeMode,
+  WorkItem,
+  WorkStatus
+} from '@shared/types'
+import {
+  DEFAULT_THEME_VERSION,
+  EMPTY_STATE,
+  normalizePriority,
+  normalizeTheme,
+  resolveMigratedTheme,
+  THEME_OPTIONS
+} from '@shared/types'
+import {
+  buildAppearanceCssVars,
+  CUSTOM_APPEARANCE_CSS_KEYS,
+  sanitizeCustomAppearance,
+  sanitizeSavedCustomThemes
+} from '@shared/appearance'
 import {
   HEALTH_CATALOG_VERSION,
   mergeBuiltinHealth,
@@ -14,17 +35,17 @@ import { createId } from '@shared/ids'
 import { addDays, isPastDue, isSameDay, nowIso, toLocalDate } from '@shared/time'
 import {
   batchPostponeOverdue,
-  checkInHealthReminder,
   completeWorkItem,
   isDndActive,
   recordFocusMinutes,
   rolloverRepeats,
+  sanitizeInbox,
   snoozeWorkItem,
-  syncHealthWorkHours,
   tickScheduler
 } from '@shared/scheduler'
 import { previewNotifyDate } from '@shared/parser'
 import { playFocusChime, showSystemNotify, unlockNotifySound } from './notify'
+import { getThemeLogo } from './themeAssets'
 
 export interface FlashMessage {
   id: string
@@ -44,86 +65,12 @@ export interface FocusTimerState {
   workId?: string
 }
 
-const FOCUS_STORAGE_KEY = 'rian-focus-session'
-
 const IDLE_FOCUS: FocusTimerState = {
   active: false,
   paused: false,
   mode: 'focus',
   totalSeconds: 25 * 60,
   remainingSeconds: 25 * 60
-}
-
-interface StoredFocusSession {
-  mode: 'focus' | 'break'
-  totalSeconds: number
-  paused: boolean
-  remainingSeconds: number
-  endAt: number | null
-  workId?: string
-}
-
-function loadStoredFocus(): { timer: FocusTimerState; endAt: number | null } {
-  try {
-    const raw = sessionStorage.getItem(FOCUS_STORAGE_KEY)
-    if (!raw) return { timer: IDLE_FOCUS, endAt: null }
-    const data = JSON.parse(raw) as StoredFocusSession
-    if (!data || typeof data.totalSeconds !== 'number' || data.totalSeconds <= 0) {
-      return { timer: IDLE_FOCUS, endAt: null }
-    }
-    if (data.paused) {
-      const rem = Math.max(1, Math.round(data.remainingSeconds || data.totalSeconds))
-      return {
-        timer: {
-          active: true,
-          paused: true,
-          mode: data.mode === 'break' ? 'break' : 'focus',
-          totalSeconds: data.totalSeconds,
-          remainingSeconds: rem,
-          workId: data.workId
-        },
-        endAt: null
-      }
-    }
-    if (typeof data.endAt === 'number' && data.endAt > Date.now() + 1000) {
-      const rem = Math.max(1, Math.ceil((data.endAt - Date.now()) / 1000))
-      return {
-        timer: {
-          active: true,
-          paused: false,
-          mode: data.mode === 'break' ? 'break' : 'focus',
-          totalSeconds: data.totalSeconds,
-          remainingSeconds: rem,
-          workId: data.workId
-        },
-        endAt: data.endAt
-      }
-    }
-    sessionStorage.removeItem(FOCUS_STORAGE_KEY)
-  } catch {
-    // ignore storage errors
-  }
-  return { timer: IDLE_FOCUS, endAt: null }
-}
-
-function saveStoredFocus(timer: FocusTimerState, endAt: number | null): void {
-  try {
-    if (!timer.active) {
-      sessionStorage.removeItem(FOCUS_STORAGE_KEY)
-      return
-    }
-    const payload: StoredFocusSession = {
-      mode: timer.mode,
-      totalSeconds: timer.totalSeconds,
-      paused: timer.paused,
-      remainingSeconds: timer.remainingSeconds,
-      endAt,
-      workId: timer.workId
-    }
-    sessionStorage.setItem(FOCUS_STORAGE_KEY, JSON.stringify(payload))
-  } catch {
-    // ignore storage errors
-  }
 }
 
 const THEME_META_COLOR: Record<ThemeMode, string> = Object.fromEntries(
@@ -155,6 +102,29 @@ function hydrate(raw: Partial<AppState> | null | undefined): AppState {
     prevHealthCatalog < HEALTH_CATALOG_VERSION && Array.isArray(safe.health) && safe.health.length
       ? mergeBuiltinHealth(rawHealth).health
       : rawHealth
+  const legacyAppearance = sanitizeCustomAppearance(safe.settings?.customAppearance)
+  let customThemes = sanitizeSavedCustomThemes(safe.settings?.customThemes)
+  let activeCustomThemeId =
+    typeof safe.settings?.activeCustomThemeId === 'string' &&
+    customThemes.some((c) => c.id === safe.settings?.activeCustomThemeId)
+      ? safe.settings.activeCustomThemeId
+      : undefined
+
+  // Migrate legacy customAppearance into a named custom theme once so built-in themes stay clean
+  if (legacyAppearance && customThemes.length === 0) {
+    const migrated: SavedCustomTheme = {
+      id: createId('th'),
+      name: '我的自定义主题',
+      baseTheme: normalizeTheme(safe.settings?.theme),
+      appearance: legacyAppearance,
+      createdAt: nowIso()
+    }
+    customThemes = [migrated]
+    activeCustomThemeId = migrated.id
+  }
+
+  const prevDefaultThemeVersion = safe.settings?.defaultThemeVersion ?? 1
+
   return {
     ...base,
     ...safe,
@@ -176,10 +146,15 @@ function hydrate(raw: Partial<AppState> | null | undefined): AppState {
     settings: {
       ...base.settings,
       ...(safe.settings ?? {}),
-      healthCatalogVersion: Math.max(prevHealthCatalog, HEALTH_CATALOG_VERSION)
+      theme: resolveMigratedTheme(safe.settings, Boolean(activeCustomThemeId)),
+      defaultThemeVersion: Math.max(prevDefaultThemeVersion, DEFAULT_THEME_VERSION),
+      healthCatalogVersion: Math.max(prevHealthCatalog, HEALTH_CATALOG_VERSION),
+      customAppearance: undefined,
+      customThemes,
+      activeCustomThemeId
     },
     reports: Array.isArray(safe.reports) ? safe.reports : [],
-    inbox: Array.isArray(safe.inbox) ? safe.inbox : [],
+    inbox: sanitizeInbox(safe.inbox),
     focusStats: { ...base.focusStats!, ...(safe.focusStats ?? {}) }
   }
 }
@@ -192,7 +167,8 @@ function mergeWorkItem(s: AppState, item: WorkItem): WorkItem[] {
         prev.notify.enabled !== item.notify.enabled ||
         prev.notify.advanceDays !== item.notify.advanceDays ||
         prev.notify.time !== item.notify.time ||
-        prev.notify.frequency !== item.notify.frequency)
+        prev.notify.frequency !== item.notify.frequency ||
+        JSON.stringify(prev.notify.times ?? []) !== JSON.stringify(item.notify.times ?? []))
   )
   const clean = scheduleChanged
     ? { ...item, notify: { ...item.notify, lastFiredAt: undefined, snoozedUntil: undefined } }
@@ -207,27 +183,63 @@ export function useAppState() {
   const [now, setNow] = useState<Date>(() => new Date())
   const [flash, setFlash] = useState<FlashMessage | null>(null)
   const [reminderQueue, setReminderQueue] = useState<NotifyEvent[]>([])
-  const initialFocusRef = useRef<{ timer: FocusTimerState; endAt: number | null } | null>(null)
-  if (initialFocusRef.current === null) {
-    initialFocusRef.current = loadStoredFocus()
-  }
-  const [focusTimer, setFocusTimer] = useState<FocusTimerState>(initialFocusRef.current.timer)
+  const reminderQueueRef = useRef(reminderQueue)
+  reminderQueueRef.current = reminderQueue
+  const [focusTimer, setFocusTimer] = useState<FocusTimerState>(IDLE_FOCUS)
   const focusTimerRef = useRef(focusTimer)
   focusTimerRef.current = focusTimer
-  const focusEndAtRef = useRef<number | null>(initialFocusRef.current.endAt)
+  const focusEndAtRef = useRef<number | null>(null)
+  const defaultFaviconRef = useRef<string | null>(null)
+  const lastStorageRawRef = useRef<string | null>(null)
   const [notifyPerm, setNotifyPerm] = useState<NotificationPermission>(
     typeof Notification === 'undefined' ? 'denied' : Notification.permission
   )
   const stateRef = useRef(state)
   stateRef.current = state
 
-  const theme: ThemeMode = normalizeTheme(state.settings.theme)
+  const customThemes = state.settings.customThemes ?? []
+  const activeCustomTheme = state.settings.activeCustomThemeId
+    ? customThemes.find((c) => c.id === state.settings.activeCustomThemeId)
+    : undefined
+  const theme: ThemeMode = activeCustomTheme ? 'slate' : normalizeTheme(state.settings.theme)
+  const customAppearance = activeCustomTheme?.appearance
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
+    const root = document.documentElement
+    root.dataset.theme = theme
+
+    for (const key of CUSTOM_APPEARANCE_CSS_KEYS) {
+      root.style.removeProperty(key)
+    }
+    const vars = buildAppearanceCssVars(customAppearance, theme)
+    for (const [key, val] of Object.entries(vars)) {
+      root.style.setProperty(key, val)
+    }
+
+    if (customAppearance?.bgImage) {
+      root.dataset.hasBg = '1'
+    } else {
+      delete root.dataset.hasBg
+    }
+
     const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', THEME_META_COLOR[theme])
-  }, [theme])
+    if (meta) {
+      meta.setAttribute('content', customAppearance?.accentColor ?? THEME_META_COLOR[theme])
+    }
+
+    const activeIcon = customAppearance?.logoImage || getThemeLogo(theme)
+    const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (favicon) {
+      if (defaultFaviconRef.current === null) {
+        defaultFaviconRef.current = favicon.getAttribute('href') ?? ''
+      }
+      favicon.href = activeIcon || defaultFaviconRef.current
+    }
+    const appleIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')
+    if (appleIcon && activeIcon) {
+      appleIcon.href = activeIcon
+    }
+  }, [theme, customAppearance])
 
   useEffect(() => {
     const syncNow = (): void => setNow(new Date())
@@ -261,13 +273,25 @@ export function useAppState() {
     })
   }, [])
 
-  const dismissReminder = useCallback(() => setReminderQueue((q) => q.slice(1)), [])
-
   const persist = useCallback(async (next: AppState) => {
     stateRef.current = next
     setState(next)
-    if (window.rian) await window.rian.setState(next)
-    else localStorage.setItem('rian-state', JSON.stringify(next))
+    if (window.rian) {
+      await window.rian.setState(next)
+    } else {
+      try {
+        const serialized = JSON.stringify(next)
+        localStorage.setItem('rian-state', serialized)
+        lastStorageRawRef.current = serialized
+      } catch {
+        setFlash({
+          id: createId('fl'),
+          title: '本地存储空间不足',
+          body: '图片体积可能偏大，建议使用较小的图片或改用图片链接。',
+          source: 'info'
+        })
+      }
+    }
   }, [])
 
   const patch = useCallback(
@@ -280,12 +304,161 @@ export function useAppState() {
     [persist]
   )
 
+  const dismissReminder = useCallback(() => {
+    const active = reminderQueueRef.current[0]
+    setReminderQueue((q) => q.slice(1))
+    if (!active) return
+    patch((s) => {
+      const hasUnread = s.inbox.some((n) => n.id === active.id && !n.read)
+      if (!hasUnread) return s
+      return {
+        ...s,
+        inbox: s.inbox.map((n) => (n.id === active.id ? { ...n, read: true } : n))
+      }
+    })
+  }, [patch])
+
   const setTheme = useCallback(
     (nextTheme: ThemeMode) => {
-      patch((s) => ({ ...s, settings: { ...s.settings, theme: nextTheme } }))
+      patch((s) => ({
+        ...s,
+        settings: {
+          ...s.settings,
+          theme: nextTheme,
+          activeCustomThemeId: undefined,
+          customAppearance: undefined
+        }
+      }))
     },
     [patch]
   )
+
+  const selectCustomTheme = useCallback(
+    (id: string) => {
+      patch((s) => {
+        const found = (s.settings.customThemes ?? []).find((c) => c.id === id)
+        if (!found) return s
+        return {
+          ...s,
+          settings: {
+            ...s.settings,
+            activeCustomThemeId: found.id,
+            customAppearance: undefined
+          }
+        }
+      })
+    },
+    [patch]
+  )
+
+  const saveCustomTheme = useCallback(
+    (payload: { id?: string; name: string; appearance: CustomAppearance }): SavedCustomTheme | null => {
+      const cleaned = sanitizeCustomAppearance(payload.appearance)
+      const safeAppearance: CustomAppearance = cleaned ?? { accentColor: '#2563eb' }
+      const existingList = stateRef.current.settings.customThemes ?? []
+      const cleanName = payload.name.trim().slice(0, 24) || `自定义主题 ${existingList.length + 1}`
+      const isEdit = Boolean(payload.id && existingList.some((c) => c.id === payload.id))
+      const saved: SavedCustomTheme = {
+        id: isEdit ? payload.id! : createId('th'),
+        name: cleanName,
+        appearance: safeAppearance,
+        createdAt: isEdit
+          ? (existingList.find((c) => c.id === payload.id)?.createdAt ?? nowIso())
+          : nowIso()
+      }
+      patch((s) => {
+        const list = s.settings.customThemes ?? []
+        const nextList = isEdit ? list.map((c) => (c.id === saved.id ? saved : c)) : [...list, saved]
+        return {
+          ...s,
+          settings: {
+            ...s.settings,
+            customThemes: nextList,
+            activeCustomThemeId: saved.id,
+            customAppearance: undefined
+          }
+        }
+      })
+      setFlash({
+        id: createId('fl'),
+        title: isEdit ? `已更新自定义主题「${saved.name}」` : `已保存自定义主题「${saved.name}」`,
+        body: '已立即应用该自定义主题，原有内置主题保持不变。',
+        source: 'info'
+      })
+      return saved
+    },
+    [patch]
+  )
+
+  const deleteCustomTheme = useCallback(
+    (id: string) => {
+      const target = (stateRef.current.settings.customThemes ?? []).find((c) => c.id === id)
+      if (!target) return
+      patch((s) => {
+        const nextList = (s.settings.customThemes ?? []).filter((c) => c.id !== id)
+        const wasActive = s.settings.activeCustomThemeId === id
+        return {
+          ...s,
+          settings: {
+            ...s.settings,
+            customThemes: nextList,
+            activeCustomThemeId: wasActive ? undefined : s.settings.activeCustomThemeId
+          }
+        }
+      })
+      setFlash({
+        id: createId('fl'),
+        title: `已删除自定义主题「${target.name}」`,
+        body: '相关内置主题不受影响。',
+        source: 'info'
+      })
+    },
+    [patch]
+  )
+
+  const updateAppearance = useCallback(
+    (partial: Partial<CustomAppearance>) => {
+      patch((s) => {
+        const activeId = s.settings.activeCustomThemeId
+        if (!activeId) return s
+        const list = s.settings.customThemes ?? []
+        const target = list.find((c) => c.id === activeId)
+        if (!target) return s
+        const merged: CustomAppearance = { ...target.appearance, ...partial }
+        for (const [k, v] of Object.entries(partial)) {
+          if (v === undefined || v === '') {
+            delete merged[k as keyof CustomAppearance]
+          }
+        }
+        const cleaned = sanitizeCustomAppearance(merged) ?? {}
+        return {
+          ...s,
+          settings: {
+            ...s.settings,
+            customThemes: list.map((c) => (c.id === activeId ? { ...c, appearance: cleaned } : c))
+          }
+        }
+      })
+    },
+    [patch]
+  )
+
+  const resetAppearance = useCallback(() => {
+    patch((s) => ({
+      ...s,
+      settings: {
+        ...s.settings,
+        activeCustomThemeId: undefined,
+        customAppearance: undefined
+      }
+    }))
+    setFlash({
+      id: createId('fl'),
+      title: '已切换回内置主题默认外观',
+      body: '您保存的自定义主题仍保留在主题列表中。',
+      source: 'info'
+    })
+  }, [patch])
 
   const setDndMinutes = useCallback(
     (minutes: number) => {
@@ -338,18 +511,15 @@ export function useAppState() {
       unlockNotifySound()
       const mins = Math.max(1, minutes ?? stateRef.current.settings.focusMinutesDefault ?? 25)
       const totalSeconds = mins * 60
-      const endAt = Date.now() + totalSeconds * 1000
-      focusEndAtRef.current = endAt
-      const next: FocusTimerState = {
+      focusEndAtRef.current = Date.now() + totalSeconds * 1000
+      setFocusTimer({
         active: true,
         paused: false,
         mode,
         totalSeconds,
         remainingSeconds: totalSeconds,
         workId
-      }
-      setFocusTimer(next)
-      saveStoredFocus(next, endAt)
+      })
       if (mode === 'focus' && workId) {
         patch((s) => ({
           ...s,
@@ -372,41 +542,25 @@ export function useAppState() {
           ? Math.max(1, Math.round((focusEndAtRef.current - Date.now()) / 1000))
           : prev.remainingSeconds
         focusEndAtRef.current = null
-        const next = { ...prev, paused: true, remainingSeconds: rem }
-        saveStoredFocus(next, null)
-        return next
+        return { ...prev, paused: true, remainingSeconds: rem }
       }
-      const endAt = Date.now() + prev.remainingSeconds * 1000
-      focusEndAtRef.current = endAt
-      const next = { ...prev, paused: false }
-      saveStoredFocus(next, endAt)
-      return next
+      focusEndAtRef.current = Date.now() + prev.remainingSeconds * 1000
+      return { ...prev, paused: false }
     })
   }, [])
 
   const extendFocus = useCallback((extraMinutes = 5) => {
-    const extraSec = Math.max(1, Math.round(extraMinutes)) * 60
+    const addSec = Math.max(1, extraMinutes) * 60
     setFocusTimer((prev) => {
       if (!prev.active) return prev
       if (!prev.paused && focusEndAtRef.current) {
-        const nextEndAt = focusEndAtRef.current + extraSec * 1000
-        focusEndAtRef.current = nextEndAt
-        const rem = Math.max(1, Math.ceil((nextEndAt - Date.now()) / 1000))
-        const next = {
-          ...prev,
-          totalSeconds: prev.totalSeconds + extraSec,
-          remainingSeconds: rem
-        }
-        saveStoredFocus(next, nextEndAt)
-        return next
+        focusEndAtRef.current += addSec * 1000
       }
-      const next = {
+      return {
         ...prev,
-        totalSeconds: prev.totalSeconds + extraSec,
-        remainingSeconds: prev.remainingSeconds + extraSec
+        totalSeconds: prev.totalSeconds + addSec,
+        remainingSeconds: prev.remainingSeconds + addSec
       }
-      saveStoredFocus(next, null)
-      return next
     })
   }, [])
 
@@ -415,7 +569,6 @@ export function useAppState() {
     const endAt = focusEndAtRef.current
     focusEndAtRef.current = null
     setFocusTimer(IDLE_FOCUS)
-    saveStoredFocus(IDLE_FOCUS, null)
 
     if (!cur.active || cur.mode !== 'focus') return
     const rem = !cur.paused && endAt ? Math.max(0, Math.round((endAt - Date.now()) / 1000)) : cur.remainingSeconds
@@ -453,7 +606,6 @@ export function useAppState() {
         ? stateRef.current.workItems.find((w) => w.id === targetWorkId)?.title
         : undefined
       setFocusTimer(IDLE_FOCUS)
-      saveStoredFocus(IDLE_FOCUS, null)
       playFocusChime(stateRef.current.settings.sound)
 
       if (finishedMode === 'focus') {
@@ -527,9 +679,14 @@ export function useAppState() {
             setState(hydrated)
             if (
               (parsed.quoteSettings?.catalogVersion ?? 1) < QUOTES_CATALOG_VERSION ||
-              (parsed.settings?.healthCatalogVersion ?? 1) < HEALTH_CATALOG_VERSION
+              (parsed.settings?.healthCatalogVersion ?? 1) < HEALTH_CATALOG_VERSION ||
+              (parsed.settings?.defaultThemeVersion ?? 1) < DEFAULT_THEME_VERSION
             ) {
-              localStorage.setItem('rian-state', JSON.stringify(hydrated))
+              const upgraded = JSON.stringify(hydrated)
+              localStorage.setItem('rian-state', upgraded)
+              lastStorageRawRef.current = upgraded
+            } else {
+              lastStorageRawRef.current = raw
             }
           } catch {
             const fb = fallbackState()
@@ -542,6 +699,7 @@ export function useAppState() {
           if (e.key !== 'rian-state' || !e.newValue) return
           try {
             const synced = hydrate(JSON.parse(e.newValue) as AppState)
+            lastStorageRawRef.current = e.newValue
             stateRef.current = synced
             setState(synced)
           } catch {
@@ -560,6 +718,17 @@ export function useAppState() {
   useEffect(() => {
     if (!ready || window.rian) return
     const tick = (): void => {
+      try {
+        const latestRaw = localStorage.getItem('rian-state')
+        if (latestRaw && latestRaw !== lastStorageRawRef.current) {
+          const synced = hydrate(JSON.parse(latestRaw) as Partial<AppState>)
+          lastStorageRawRef.current = latestRaw
+          stateRef.current = synced
+          setState(synced)
+        }
+      } catch {
+        // fallback to in-memory stateRef
+      }
       const current = stateRef.current
       const rolled = rolloverRepeats(current)
       const { state: next, events } = tickScheduler(rolled)
@@ -786,6 +955,123 @@ export function useAppState() {
     [persist, patch]
   )
 
+  const batchCompleteWork = useCallback(
+    (ids: string[]) => {
+      const idSet = new Set(ids)
+      const prevItems = stateRef.current.workItems
+      let nextState = stateRef.current
+      let count = 0
+      for (const w of prevItems) {
+        if (idSet.has(w.id) && w.status !== 'done') {
+          nextState = completeWorkItem(nextState, w.id)
+          count++
+        }
+      }
+      if (!count) return
+      void persist(nextState)
+      setFlash({
+        id: createId('fl'),
+        title: `已批量完成 ${count} 项工作`,
+        body: '相关循环事项已自动生成下一周期计划。',
+        source: 'work',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({ ...s, workItems: prevItems }))
+          setFlash(null)
+        }
+      })
+    },
+    [persist, patch]
+  )
+
+  const batchPostponeWork = useCallback(
+    (ids: string[], days = 1) => {
+      const idSet = new Set(ids)
+      const prevItems = stateRef.current.workItems
+      const nowRef = new Date()
+      const at = nowIso()
+      let count = 0
+      const updated = prevItems.map((w) => {
+        if (!idSet.has(w.id) || w.status === 'done') return w
+        count++
+        const baseDay = isPastDue(w.dueAt, nowRef)
+          ? new Date(nowRef.getFullYear(), nowRef.getMonth(), nowRef.getDate(), 18, 0, 0, 0)
+          : new Date(w.dueAt)
+        return {
+          ...w,
+          dueAt: addDays(baseDay, Math.max(1, days)).toISOString(),
+          updatedAt: at,
+          notify: { ...w.notify, lastFiredAt: undefined, snoozedUntil: undefined }
+        }
+      })
+      if (!count) return
+      patch((s) => ({ ...s, workItems: updated }))
+      setFlash({
+        id: createId('fl'),
+        title: `已批量顺延 ${count} 项工作`,
+        body: `截止日期已顺延 ${days} 天。`,
+        source: 'work',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({ ...s, workItems: prevItems }))
+          setFlash(null)
+        }
+      })
+    },
+    [patch]
+  )
+
+  const batchSetPriority = useCallback(
+    (ids: string[], priority: 'high' | 'normal') => {
+      const idSet = new Set(ids)
+      const prevItems = stateRef.current.workItems
+      const at = nowIso()
+      let count = 0
+      const updated = prevItems.map((w) => {
+        if (!idSet.has(w.id)) return w
+        count++
+        return { ...w, priority, updatedAt: at }
+      })
+      if (!count) return
+      patch((s) => ({ ...s, workItems: updated }))
+      setFlash({
+        id: createId('fl'),
+        title: `已将 ${count} 项标为「${priority === 'high' ? '重点优先' : '一般工作'}」`,
+        body: '可随时点击右侧撤销恢复。',
+        source: 'work',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({ ...s, workItems: prevItems }))
+          setFlash(null)
+        }
+      })
+    },
+    [patch]
+  )
+
+  const batchDeleteWork = useCallback(
+    (ids: string[]) => {
+      const idSet = new Set(ids)
+      const prevItems = stateRef.current.workItems
+      const remaining = prevItems.filter((w) => !idSet.has(w.id))
+      const removed = prevItems.length - remaining.length
+      if (!removed) return
+      patch((s) => ({ ...s, workItems: remaining }))
+      setFlash({
+        id: createId('fl'),
+        title: `已批量删除 ${removed} 项工作`,
+        body: '误删可点击右侧撤销恢复全部事项。',
+        source: 'info',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({ ...s, workItems: prevItems }))
+          setFlash(null)
+        }
+      })
+    },
+    [patch]
+  )
+
   const deleteReport = useCallback(
     (reportId: string) => {
       const target = stateRef.current.reports.find((r) => r.id === reportId)
@@ -823,7 +1109,6 @@ export function useAppState() {
       const target = stateRef.current.workItems.find((w) => w.id === workId)
       if (!target || target.status === 'done') return
       const prevDue = target.dueAt
-      const prevNotify = target.notify
       const nowRef = new Date()
       const baseDay = isPastDue(target.dueAt, nowRef)
         ? new Date(nowRef.getFullYear(), nowRef.getMonth(), nowRef.getDate(), 18, 0, 0, 0)
@@ -852,9 +1137,7 @@ export function useAppState() {
         onAction: () => {
           patch((s) => ({
             ...s,
-            workItems: s.workItems.map((w) =>
-              w.id === workId ? { ...w, dueAt: prevDue, notify: prevNotify } : w
-            )
+            workItems: s.workItems.map((w) => (w.id === workId ? { ...w, dueAt: prevDue } : w))
           }))
           setFlash(null)
         }
@@ -863,42 +1146,53 @@ export function useAppState() {
     [patch]
   )
 
-  const checkInHealth = useCallback(
-    (healthId: string) => {
-      const target = stateRef.current.health.find((h) => h.id === healthId)
+  const rescheduleWorkItem = useCallback(
+    (workId: string, targetDate: Date) => {
+      const target = stateRef.current.workItems.find((w) => w.id === workId)
       if (!target) return
-      const { state: next, count } = checkInHealthReminder(stateRef.current, healthId, new Date())
-      if (next === stateRef.current) return
-      void persist(next)
+      const targetDayKey = toLocalDate(targetDate)
+      if (toLocalDate(new Date(target.dueAt)) === targetDayKey) return
+      const prevDue = target.dueAt
+      const nextDue = new Date(
+        targetDate.getFullYear(),
+        targetDate.getMonth(),
+        targetDate.getDate(),
+        18,
+        0,
+        0,
+        0
+      ).toISOString()
+      const at = nowIso()
+      patch((s) => ({
+        ...s,
+        workItems: s.workItems.map((w) =>
+          w.id === workId
+            ? {
+                ...w,
+                dueAt: nextDue,
+                updatedAt: at,
+                notify: { ...w.notify, lastFiredAt: undefined, snoozedUntil: undefined }
+              }
+            : w
+        )
+      }))
       setFlash({
         id: createId('fl'),
-        title: `${target.emoji} 已打卡：${target.title}（今日第 ${count} 次）`,
-        body: `计时器已重置，将在 ${target.intervalMinutes} 分钟后再次提醒。`,
-        source: 'health'
+        title: `已改期「${target.title}」`,
+        body: `截止日期已调整为 ${targetDayKey}。`,
+        source: 'work',
+        actionLabel: '撤销',
+        onAction: () => {
+          patch((s) => ({
+            ...s,
+            workItems: s.workItems.map((w) => (w.id === workId ? { ...w, dueAt: prevDue, updatedAt: nowIso() } : w))
+          }))
+          setFlash(null)
+        }
       })
     },
-    [persist]
+    [patch]
   )
-
-  const syncHealthHours = useCallback(() => {
-    const { state: next, updated } = syncHealthWorkHours(stateRef.current)
-    if (!updated) {
-      setFlash({
-        id: createId('fl'),
-        title: '健康节律时段已是最新',
-        body: `全部节律均与全局工作时段（${stateRef.current.settings.workStart}–${stateRef.current.settings.workEnd}）保持一致。`,
-        source: 'health'
-      })
-      return
-    }
-    void persist(next)
-    setFlash({
-      id: createId('fl'),
-      title: `已同步 ${updated} 项健康节律的工作时段`,
-      body: `统一更新为 ${stateRef.current.settings.workStart}–${stateRef.current.settings.workEnd}。`,
-      source: 'health'
-    })
-  }, [persist])
 
   const shuffleQuote = useCallback(() => {
     const s = stateRef.current.quoteSettings
@@ -922,7 +1216,7 @@ export function useAppState() {
         subtasks: item.subtasks ?? []
       }
       const dueHint = normalized.notify.enabled
-        ? `提醒安排：${previewNotifyDate(normalized.dueAt, normalized.notify.advanceDays, normalized.notify.time, normalized.notify.frequency)}。`
+        ? `提醒安排：${previewNotifyDate(normalized.dueAt, normalized.notify.advanceDays, normalized.notify.time, normalized.notify.frequency, normalized.notify.times)}。`
         : '已关闭该事项的定时提醒。'
       const ev: NotifyEvent = {
         id: createId('nt'),
@@ -998,15 +1292,9 @@ export function useAppState() {
     const doing = open.filter((w) => w.status === 'doing')
     const dueToday = open.filter((w) => isSameDay(new Date(w.dueAt), now))
     const overdue = open.filter((w) => isPastDue(w.dueAt, now))
-    const doneItems = state.workItems.filter((w) => w.status === 'done')
-    const completedToday = doneItems.filter((w) => w.completedAt && isSameDay(new Date(w.completedAt), now)).length
     const todayStr = toLocalDate(now)
     const todayFocusMinutes =
       state.focusStats?.todayDate === todayStr ? state.focusStats.todayMinutes : 0
-    const todayHealthCheckIns = state.health.reduce(
-      (acc, h) => acc + (h.todayDate === todayStr ? (h.todayCount ?? 0) : 0),
-      0
-    )
     const unreadInbox = state.inbox.filter((n) => !n.read).length
     const dndActive = isDndActive(state.settings, now)
     return {
@@ -1014,20 +1302,27 @@ export function useAppState() {
       doing: doing.length,
       dueToday: dueToday.length,
       overdue: overdue.length,
-      done: doneItems.length,
-      completedToday,
+      done: state.workItems.filter((w) => w.status === 'done').length,
       todayFocusMinutes,
       totalFocusMinutes: state.focusStats?.totalMinutes ?? 0,
-      todayHealthCheckIns,
       unreadInbox,
       dndActive
     }
-  }, [state.workItems, state.focusStats, state.health, state.inbox, state.settings, now])
+  }, [state.workItems, state.focusStats, state.inbox, state.settings, now])
 
   return {
     state,
     theme,
     setTheme,
+    customThemes,
+    activeCustomTheme,
+    activeCustomThemeId: activeCustomTheme?.id,
+    selectCustomTheme,
+    saveCustomTheme,
+    deleteCustomTheme,
+    customAppearance,
+    updateAppearance,
+    resetAppearance,
     setDndMinutes,
     ready,
     now,
@@ -1059,8 +1354,11 @@ export function useAppState() {
     clearCompletedWork,
     postponeOverdue,
     postponeWorkItem,
-    checkInHealth,
-    syncHealthHours,
+    rescheduleWorkItem,
+    batchCompleteWork,
+    batchPostponeWork,
+    batchSetPriority,
+    batchDeleteWork,
     deleteReport,
     loadDemoWork,
     shuffleQuote,

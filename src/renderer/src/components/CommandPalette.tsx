@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Award,
   BellOff,
   BookOpenText,
   Cat,
@@ -8,11 +9,15 @@ import {
   CornerDownLeft,
   FileSpreadsheet,
   HeartPulse,
+  Keyboard,
   LayoutDashboard,
   Moon,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   Sparkles,
@@ -41,7 +46,10 @@ export default function CommandPalette({
   app,
   go,
   onEditWork,
-  onOpenExcel
+  onOpenExcel,
+  onOpenShortcuts,
+  sidebarCollapsed,
+  onToggleSidebar
 }: {
   open: boolean
   onClose: () => void
@@ -49,6 +57,9 @@ export default function CommandPalette({
   go: (p: PageId) => void
   onEditWork: (w: WorkItem) => void
   onOpenExcel: () => void
+  onOpenShortcuts?: () => void
+  sidebarCollapsed?: boolean
+  onToggleSidebar?: () => void
 }) {
   const [query, setQuery] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
@@ -68,8 +79,8 @@ export default function CommandPalette({
       {
         id: 'act-new-work',
         group: '快捷操作',
-        title: '新建工作项',
-        hint: '前往工作项创建',
+        title: '新建工作事项',
+        hint: '前往快速录入框',
         icon: Plus,
         run: () => {
           go('work')
@@ -90,6 +101,38 @@ export default function CommandPalette({
           else app.startFocus(focusMins)
         }
       },
+      ...(app.focusTimer.active
+        ? [
+            {
+              id: 'act-focus-extend',
+              group: '快捷操作',
+              title: '延长当前番茄专注 5 分钟',
+              hint: '+5m 不中断心流',
+              icon: Timer,
+              run: () => app.extendFocus(5)
+            }
+          ]
+        : []),
+      {
+        id: 'act-shuffle-quote',
+        group: '快捷操作',
+        title: '换一条今日寄语 / 喵语',
+        hint: '随机刷新文库卡片',
+        icon: RefreshCw,
+        run: () => app.shuffleQuote()
+      },
+      ...(onToggleSidebar
+        ? [
+            {
+              id: 'act-toggle-sidebar',
+              group: '快捷操作',
+              title: sidebarCollapsed ? '展开左侧菜单栏' : '收起左侧菜单栏（极简图标模式）',
+              hint: '适配小屏 PC 空间',
+              icon: sidebarCollapsed ? PanelLeftOpen : PanelLeftClose,
+              run: () => onToggleSidebar()
+            }
+          ]
+        : []),
       {
         id: 'act-export-excel',
         group: '快捷操作',
@@ -140,18 +183,62 @@ export default function CommandPalette({
             }
           ]
         : []),
+      ...(onOpenShortcuts
+        ? [
+            {
+              id: 'act-shortcuts',
+              group: '快捷操作',
+              title: '查看键盘快捷键与效率技巧',
+              hint: '按 ? 随时呼出',
+              searchExtra: '快捷键 键盘 帮助 技巧 拖拽 shortcuts',
+              icon: Keyboard,
+              run: () => onOpenShortcuts()
+            }
+          ]
+        : []),
+      {
+        id: 'act-custom-appearance',
+        group: '外观主题',
+        title: '新建 / 管理自定义命名主题',
+        hint: '前往界面外观主题定制',
+        searchExtra: '颜色 壁纸 头像 图标 品牌名称 背景 自定义主题',
+        icon: Sparkles,
+        run: () => {
+          go('settings')
+          window.setTimeout(() => {
+            document.getElementById('custom-appearance-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }, 60)
+        }
+      },
+      ...app.customThemes.map((ct) => ({
+        id: `custom-theme-${ct.id}`,
+        group: '外观主题',
+        title: `切换自定义主题：${ct.name}`,
+        hint: app.activeCustomThemeId === ct.id ? '当前使用' : '自定义主题',
+        icon: Sparkles,
+        run: () => app.selectCustomTheme(ct.id)
+      })),
       ...THEME_OPTIONS.map((t) => ({
         id: `theme-${t.id}`,
         group: '外观主题',
         title: `切换主题：${t.name}（${t.badge}）`,
-        hint: app.theme === t.id ? '当前使用' : t.hint,
-        icon: t.id === 'dark' ? Moon : t.id === 'slate' ? Sun : t.id === 'pinkcat' ? Cat : Palette,
+        hint: !app.activeCustomThemeId && app.theme === t.id ? '当前使用' : t.hint,
+        icon:
+          t.id === 'dark'
+            ? Moon
+            : t.id === 'slate'
+              ? Sun
+              : t.id === 'guangsheng'
+                ? Award
+                : t.id === 'pinkcat'
+                  ? Cat
+                  : Palette,
         run: () => app.setTheme(t.id)
       })),
       {
         id: 'nav-today',
         group: '页面跳转',
-        title: '前往：今日工作台',
+        title: '前往：今日概览',
         hint: 'Alt+1',
         icon: LayoutDashboard,
         run: () => go('today')
@@ -159,7 +246,7 @@ export default function CommandPalette({
       {
         id: 'nav-work',
         group: '页面跳转',
-        title: '前往：工作项管理（列表 / 看板）',
+        title: '前往：工作事项（列表 / 看板）',
         hint: 'Alt+2',
         icon: ClipboardList,
         run: () => go('work')
@@ -175,7 +262,7 @@ export default function CommandPalette({
       {
         id: 'nav-quotes',
         group: '页面跳转',
-        title: '前往：语言库',
+        title: '前往：语言文库',
         hint: 'Alt+4',
         icon: Play,
         run: () => go('quotes')
@@ -183,7 +270,7 @@ export default function CommandPalette({
       {
         id: 'nav-health',
         group: '页面跳转',
-        title: '前往：健康提醒',
+        title: '前往：健康节律',
         hint: 'Alt+5',
         icon: HeartPulse,
         run: () => go('health')
@@ -225,7 +312,7 @@ export default function CommandPalette({
       const draft = parseWorkText(rawQ, app.now)
       const dueStr = toLocalDate(new Date(draft.dueAt))
       const notifyHint = draft.notify.enabled
-        ? previewNotifyDate(draft.dueAt, draft.notify.advanceDays, draft.notify.time, draft.notify.frequency)
+        ? previewNotifyDate(draft.dueAt, draft.notify.advanceDays, draft.notify.time, draft.notify.frequency, draft.notify.times)
         : '不提醒'
       const quickCreateEntry: CommandEntry = {
         id: 'act-quick-parse-create',
@@ -253,7 +340,7 @@ export default function CommandPalette({
     }
 
     return matched
-  }, [app, go, onEditWork, onOpenExcel, query])
+  }, [app, go, onEditWork, onOpenExcel, query, sidebarCollapsed, onToggleSidebar])
 
   useEffect(() => {
     setActiveIdx(0)

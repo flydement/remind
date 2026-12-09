@@ -1,4 +1,12 @@
-import type { NotifyFrequency, ParsedWorkDraft, RepeatRule, WorkNotify, WorkPriority } from './types'
+import {
+  buildDefaultNotifyTimes,
+  normalizeNotifyTimes,
+  type NotifyFrequency,
+  type ParsedWorkDraft,
+  type RepeatRule,
+  type WorkNotify,
+  type WorkPriority
+} from './types'
 import { addDays, atLocal, nextWorkday, pad2, startOfWeek, toLocalDate } from './time'
 
 export interface SyntaxGuideItem {
@@ -555,6 +563,16 @@ function extractFrequency(raw: string): { frequency: NotifyFrequency; used: bool
   return { frequency: 'once', used: false, cleaned }
 }
 
+function extractDailyCount(raw: string): { count: number; used: boolean; cleaned: string } {
+  let cleaned = raw
+  const re = /(?:每天|每日|一天|当日|当天)?\s*(?:提醒|通知|催办)?\s*我?\s*([2-4二两三四])\s*次/u
+  const match = cleaned.match(re)
+  if (!match) return { count: 1, used: false, cleaned }
+  const count = Math.max(2, Math.min(4, parseCnInt(match[1])))
+  cleaned = cleaned.replace(re, (full) => (/每天|每日/.test(full) ? ' 每天 ' : ' '))
+  return { count, used: true, cleaned }
+}
+
 export function parseWorkText(input: string, now = new Date()): ParsedWorkDraft {
   const sourceText = input.trim()
   const hints: string[] = []
@@ -735,7 +753,10 @@ export function parseWorkText(input: string, now = new Date()): ParsedWorkDraft 
     }
   }
 
-  // Layer 5: 提醒频次与无截止日例行循环的智能归一
+  // Layer 5: 提醒频次、每日次数与无截止日例行循环的智能归一
+  const dailyCountInfo = extractDailyCount(working)
+  working = dailyCountInfo.cleaned
+
   const freqInfo = extractFrequency(working)
   working = freqInfo.cleaned
 
@@ -842,24 +863,30 @@ export function parseWorkText(input: string, now = new Date()): ParsedWorkDraft 
     hints.push('没有识别到标题，已使用默认名称，可在下方修改')
   }
 
+  const notifyTimes =
+    finalFrequency !== 'hourly' && dailyCountInfo.used && dailyCountInfo.count > 1
+      ? buildDefaultNotifyTimes(finalTime, dailyCountInfo.count)
+      : undefined
+  const timeText = notifyTimes && notifyTimes.length > 1 ? `${notifyTimes.length} 次（${notifyTimes.join('、')}）` : finalTime
+
   // 生成友好提示
   if (!notifyEnabled) {
     hints.push('已按指令关闭定时提醒')
   } else if (advanceDays > 0) {
     const notifyDay = addDays(finalDueDate, -advanceDays)
     if (finalFrequency === 'daily') {
-      hints.push(`将从 ${notifyDay.getMonth() + 1}月${notifyDay.getDate()}日 起每天 ${finalTime} 提醒，直至截止日`)
+      hints.push(`将从 ${notifyDay.getMonth() + 1}月${notifyDay.getDate()}日 起每天 ${timeText} 提醒，直至截止日`)
     } else if (finalFrequency === 'weekdays') {
-      hints.push(`将从 ${notifyDay.getMonth() + 1}月${notifyDay.getDate()}日 起每个工作日 ${finalTime} 提醒，直至截止日`)
+      hints.push(`将从 ${notifyDay.getMonth() + 1}月${notifyDay.getDate()}日 起每个工作日 ${timeText} 提醒，直至截止日`)
     } else if (finalFrequency === 'hourly') {
       hints.push(`将从 ${notifyDay.getMonth() + 1}月${notifyDay.getDate()}日 ${finalTime} 起每小时提醒`)
     } else {
-      hints.push(`将在 ${notifyDay.getMonth() + 1}月${notifyDay.getDate()}日 ${finalTime} 提醒`)
+      hints.push(`将在 ${notifyDay.getMonth() + 1}月${notifyDay.getDate()}日 ${timeText} 提醒`)
     }
   } else if (finalRepeat !== 'none') {
-    hints.push(`周期事项，将于每个周期日 ${finalTime} 提醒`)
+    hints.push(`周期事项，将于每个周期日 ${timeText} 提醒`)
   } else {
-    hints.push(`将在截止当天 ${finalTime} 提醒`)
+    hints.push(`将在截止当天 ${timeText} 提醒`)
   }
 
   const dueLocal = new Date(
@@ -875,7 +902,8 @@ export function parseWorkText(input: string, now = new Date()): ParsedWorkDraft 
   const notify: WorkNotify = {
     enabled: notifyEnabled,
     advanceDays,
-    time: finalTime,
+    time: notifyTimes ? notifyTimes[0] : finalTime,
+    ...(notifyTimes ? { times: notifyTimes } : {}),
     frequency: finalFrequency
   }
 
@@ -918,22 +946,25 @@ export function describeDraft(draft: ParsedWorkDraft): string {
   const dueStr = `${due.getFullYear()}年${due.getMonth() + 1}月${due.getDate()}日`
   const notifyDayStr = `${notifyDay.getMonth() + 1}月${notifyDay.getDate()}日`
 
+  const slots = normalizeNotifyTimes(draft.notify.times, draft.notify.time)
+  const timeSummary = slots.length > 1 ? `${slots.length} 次（${slots.join('、')}）` : slots[0]
+
   let notifySummary = '不提醒'
   if (draft.notify.enabled) {
     if (draft.notify.frequency === 'daily') {
       notifySummary =
         draft.notify.advanceDays > 0
-          ? `自 ${notifyDayStr} 起每天 ${draft.notify.time} 提醒`
-          : `每天 ${draft.notify.time} 提醒`
+          ? `自 ${notifyDayStr} 起每天 ${timeSummary} 提醒`
+          : `每天 ${timeSummary} 提醒`
     } else if (draft.notify.frequency === 'weekdays') {
       notifySummary =
         draft.notify.advanceDays > 0
-          ? `自 ${notifyDayStr} 起工作日 ${draft.notify.time} 提醒`
-          : `每个工作日 ${draft.notify.time} 提醒`
+          ? `自 ${notifyDayStr} 起工作日 ${timeSummary} 提醒`
+          : `每个工作日 ${timeSummary} 提醒`
     } else if (draft.notify.frequency === 'hourly') {
       notifySummary = `自 ${notifyDayStr} ${draft.notify.time} 起每小时提醒`
     } else {
-      notifySummary = `提醒 ${notifyDayStr} ${draft.notify.time}`
+      notifySummary = `提醒 ${notifyDayStr} ${timeSummary}`
     }
   }
 
@@ -954,19 +985,22 @@ export function previewNotifyDate(
   dueAt: string,
   advanceDays: number,
   time: string,
-  frequency?: NotifyFrequency
+  frequency?: NotifyFrequency,
+  times?: string[]
 ): string {
   const due = new Date(dueAt)
   const day = addDays(new Date(due.getFullYear(), due.getMonth(), due.getDate()), -advanceDays)
   const dateStr = toLocalDate(day)
+  const slots = normalizeNotifyTimes(times, time)
+  const timeText = slots.length > 1 ? `${slots.length} 次（${slots.join('、')}）` : slots[0]
   if (!frequency || frequency === 'once') {
-    return `${dateStr} ${time}`
+    return `${dateStr} ${timeText}`
   }
   if (frequency === 'daily') {
-    return advanceDays > 0 ? `${dateStr} 起每天 ${time}` : `${dateStr} 每天 ${time}`
+    return advanceDays > 0 ? `${dateStr} 起每天 ${timeText}` : `${dateStr} 每天 ${timeText}`
   }
   if (frequency === 'weekdays') {
-    return advanceDays > 0 ? `${dateStr} 起工作日 ${time}` : `${dateStr} 工作日 ${time}`
+    return advanceDays > 0 ? `${dateStr} 起工作日 ${timeText}` : `${dateStr} 工作日 ${timeText}`
   }
   return `${dateStr} ${time} 起每小时`
 }

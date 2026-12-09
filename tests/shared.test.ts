@@ -3,18 +3,26 @@ import assert from 'node:assert/strict'
 import { parseWorkText } from '../src/shared/parser'
 import {
   batchPostponeOverdue,
-  checkInHealthReminder,
   completeWorkItem,
   recordFocusMinutes,
   rolloverRepeats,
+  sanitizeInbox,
   snoozeWorkItem,
-  syncHealthWorkHours,
   tickScheduler
 } from '../src/shared/scheduler'
-import { generateReport, upsertReport } from '../src/shared/reports'
+import { findWorkItemInReportLine, generateReport, matchReportMetric, upsertReport } from '../src/shared/reports'
 import { buildExcelFilename, collectMonthlyExcelPlan, generateWorkExcelBytes } from '../src/shared/excel'
 import { addMonthsClamped, inWorkHours, nextWorkday, relativeDaysLabel, toLocalDate } from '../src/shared/time'
-import { EMPTY_STATE, normalizeTheme, THEME_OPTIONS, type AppState, type WorkItem } from '../src/shared/types'
+import {
+  DEFAULT_THEME,
+  DEFAULT_THEME_VERSION,
+  EMPTY_STATE,
+  normalizeTheme,
+  resolveMigratedTheme,
+  THEME_OPTIONS,
+  type AppState,
+  type WorkItem
+} from '../src/shared/types'
 import {
   DEFAULT_HEALTH,
   mergeBuiltinHealth,
@@ -24,6 +32,15 @@ import {
   seedHealth,
   seedQuotes
 } from '../src/shared/defaults'
+import {
+  APPEARANCE_COMBOS,
+  buildAppearanceCssVars,
+  BUILTIN_WALLPAPERS,
+  darkenHex,
+  normalizeHexColor,
+  sanitizeCustomAppearance,
+  sanitizeSavedCustomThemes
+} from '../src/shared/appearance'
 
 function makeState(partial: Partial<AppState> = {}): AppState {
   return {
@@ -330,6 +347,40 @@ test('reports: supports executive/concise/warm styles, carryover overdue items, 
   assert.match(execReport.body, /【重点】本周完成项/)
   assert.match(execReport.body, /累计专注投入 50 分钟/)
 
+  // Drill-down filter matches report stats identically
+  const refIso = now.toISOString()
+  assert.deepEqual(
+    state.workItems
+      .filter((w) => matchReportMetric(w, execReport.periodStart, execReport.periodEnd, refIso, 'created'))
+      .map((w) => w.id),
+    ['wk_done']
+  )
+  assert.deepEqual(
+    state.workItems
+      .filter((w) => matchReportMetric(w, execReport.periodStart, execReport.periodEnd, refIso, 'done'))
+      .map((w) => w.id),
+    ['wk_done']
+  )
+  assert.deepEqual(
+    state.workItems
+      .filter((w) => matchReportMetric(w, execReport.periodStart, execReport.periodEnd, refIso, 'overdue'))
+      .map((w) => w.id),
+    ['wk_old']
+  )
+  assert.equal(
+    state.workItems.filter((w) => matchReportMetric(w, execReport.periodStart, execReport.periodEnd, refIso, 'scope'))
+      .length,
+    2
+  )
+
+  const reportLines = execReport.body.split('\n')
+  const matchedDoneLine = reportLines.find((l) => l.includes('本周完成项'))!
+  const matchedSuggestionLine = reportLines.find((l) => l.includes('优先闭环逾期事项'))!
+  const summaryStatsLine = reportLines.find((l) => l.startsWith('- 事项统计：'))!
+  assert.equal(findWorkItemInReportLine(matchedDoneLine, state.workItems)?.id, 'wk_done')
+  assert.equal(findWorkItemInReportLine(matchedSuggestionLine, state.workItems)?.id, 'wk_old')
+  assert.equal(findWorkItemInReportLine(summaryStatsLine, state.workItems), null)
+
   const conciseReport = generateReport(state, 'weekly', now, 'concise')
   assert.match(conciseReport.body, /完成率 50%/)
 
@@ -402,14 +453,30 @@ test('excel: groups completed & planned tasks into 重点/一般 and generates v
   assert.equal(filename, '研发部-2026年11月工作完成情况及12月工作计划.xlsx')
 })
 
-test('themes: exposes 8 curated themes including eyecare, minimal, cute, pinkcat, and cartoon with safe fallback', () => {
+test('themes: defaults to guangsheng across 9 curated themes and migrates legacy default safely', () => {
   const ids = THEME_OPTIONS.map((t) => t.id)
-  assert.deepEqual(ids, ['slate', 'eyecare', 'minimal', 'cute', 'pinkcat', 'cartoon', 'paper', 'dark'])
+  assert.deepEqual(ids, ['guangsheng', 'slate', 'eyecare', 'minimal', 'cute', 'pinkcat', 'cartoon', 'paper', 'dark'])
+  assert.equal(DEFAULT_THEME, 'guangsheng')
+  assert.equal(THEME_OPTIONS[0].badge, '默认')
+  assert.equal(EMPTY_STATE.settings.theme, 'guangsheng')
+  assert.equal(EMPTY_STATE.settings.defaultThemeVersion, DEFAULT_THEME_VERSION)
   for (const id of ids) {
     assert.equal(normalizeTheme(id), id)
   }
-  assert.equal(normalizeTheme('unknown'), 'slate')
-  assert.equal(normalizeTheme(undefined), 'slate')
+  assert.equal(normalizeTheme('unknown'), 'guangsheng')
+  assert.equal(normalizeTheme(undefined), 'guangsheng')
+
+  // Legacy default (slate / unset without defaultThemeVersion) migrates once to guangsheng
+  assert.equal(resolveMigratedTheme(undefined), 'guangsheng')
+  assert.equal(resolveMigratedTheme({ theme: 'slate' }), 'guangsheng')
+  // Explicit non-default built-in or active custom theme is preserved
+  assert.equal(resolveMigratedTheme({ theme: 'pinkcat' }), 'pinkcat')
+  assert.equal(resolveMigratedTheme({ theme: 'slate' }, true), 'slate')
+  // Once migrated to current version, explicitly choosing slate stays slate
+  assert.equal(
+    resolveMigratedTheme({ theme: 'slate', defaultThemeVersion: DEFAULT_THEME_VERSION }),
+    'slate'
+  )
 })
 
 test('defaults: seedDemoWork produces 3 valid onboarding items spanning today and upcoming horizons', () => {
@@ -478,34 +545,141 @@ test('defaults: built-in health rhythms have 12 unique presets and merge cleanly
   assert.equal(merged[1].intervalMinutes, 90)
 })
 
-test('scheduler: checkInHealthReminder tracks daily count with day reset and syncHealthWorkHours aligns all items', () => {
-  const base = makeState({
-    settings: { ...EMPTY_STATE.settings, workStart: '09:30', workEnd: '19:00' }
+test('appearance: normalizes hex colors, sanitizes payloads, and builds wallpaper/accent CSS variables', () => {
+  assert.equal(normalizeHexColor('#AbC'), '#aabbcc')
+  assert.equal(normalizeHexColor('javascript:alert(1)'), undefined)
+  assert.match(darkenHex('#2563eb'), /^#[0-9a-f]{6}$/)
+  assert.notEqual(darkenHex('#2563eb'), '#2563eb')
+
+  const cleaned = sanitizeCustomAppearance({
+    accentColor: '#7C3AED',
+    bgColor: '#f8f5ff',
+    bgImage: BUILTIN_WALLPAPERS[0].url,
+    bgOverlay: 1.5,
+    bgBlur: -3,
+    cardOpacity: 0.88,
+    logoImage: 'javascript:bad()',
+    brandName: '  我的专属工作台  '
   })
-  const targetId = base.health[0].id
-  const day1 = new Date(2026, 10, 25, 10, 30, 0)
-  const day1Later = new Date(2026, 10, 25, 14, 0, 0)
-  const day2 = new Date(2026, 10, 26, 10, 0, 0)
+  assert.ok(cleaned)
+  assert.equal(cleaned.accentColor, '#7c3aed')
+  assert.equal(cleaned.bgOverlay, 0.95)
+  assert.equal(cleaned.bgBlur, 0)
+  assert.equal(cleaned.cardOpacity, 0.88)
+  assert.equal(cleaned.logoImage, undefined)
+  assert.equal(cleaned.brandName, '我的专属工作台')
 
-  const r1 = checkInHealthReminder(base, targetId, day1)
-  assert.equal(r1.count, 1)
-  assert.equal(r1.state.health[0].todayDate, '2026-11-25')
-  assert.equal(r1.state.health[0].todayCount, 1)
+  const vars = buildAppearanceCssVars(cleaned, 'slate')
+  assert.equal(vars['--primary'], '#7c3aed')
+  assert.ok(vars['--primary-soft'].startsWith('rgba(124, 58, 237,'))
+  assert.equal(vars['--bg'], '#f8f5ff')
+  assert.ok(vars['--custom-bg-scrim'].includes('rgba(248, 245, 255, 0.95)'))
+  assert.equal(vars['--custom-bg-blur'], '0px')
 
-  const r2 = checkInHealthReminder(r1.state, targetId, day1Later)
-  assert.equal(r2.count, 2)
-  assert.equal(r2.state.health[0].todayCount, 2)
+  assert.ok(APPEARANCE_COMBOS.length >= 4)
+  for (const combo of APPEARANCE_COMBOS) {
+    const sanitizedCombo = sanitizeCustomAppearance(combo.appearance)
+    assert.ok(sanitizedCombo, `combo ${combo.id} should produce non-empty sanitized appearance`)
+    const comboVars = buildAppearanceCssVars(sanitizedCombo, combo.theme ?? 'slate')
+    assert.equal(comboVars['--primary'], normalizeHexColor(combo.accentColor))
+    assert.ok(comboVars['--custom-bg-scrim'], `combo ${combo.id} should compute custom bg scrim`)
+  }
 
-  const r3 = checkInHealthReminder(r2.state, targetId, day2)
-  assert.equal(r3.count, 1)
-  assert.equal(r3.state.health[0].todayDate, '2026-11-26')
-  assert.equal(r3.state.health[0].todayCount, 1)
-
-  const synced = syncHealthWorkHours(r3.state)
-  assert.ok(synced.updated > 0)
-  assert.ok(synced.state.health.every((h) => h.workStart === '09:30' && h.workEnd === '19:00'))
-
-  const syncedAgain = syncHealthWorkHours(synced.state)
-  assert.equal(syncedAgain.updated, 0)
+  const savedThemes = sanitizeSavedCustomThemes([
+    {
+      id: 'th_1',
+      name: '  我的广晟金红  ',
+      appearance: { accentColor: '#E60012', bgOverlay: 0.35 }
+    },
+    { id: 'th_1', name: '重复ID', appearance: { accentColor: '#2563eb' } },
+    { id: 'th_bad', name: '', appearance: { accentColor: '#2563eb' } }
+  ])
+  assert.equal(savedThemes.length, 1)
+  assert.equal(savedThemes[0].name, '我的广晟金红')
+  assert.equal(savedThemes[0].appearance.accentColor, '#e60012')
 })
 
+test('scheduler: sanitizeInbox deduplicates IDs, normalizes invalid sources, and caps length at 100', () => {
+  const cleaned = sanitizeInbox([
+    null,
+    { id: '', title: 'bad' },
+    { id: 'nt_1', title: '喝口水', body: '休息一下', source: 'health', read: false, at: '2026-12-04T08:00:00.000Z' },
+    { id: 'nt_1', title: '喝口水重复', body: '重复项', source: 'health', read: true, at: '2026-12-04T08:00:00.000Z' },
+    { id: 'nt_2', title: '旧格式消息', body: '未知来源', source: 'legacy', at: '2026-12-04T07:00:00.000Z' }
+  ])
+  assert.equal(cleaned.length, 2)
+  assert.equal(cleaned[0].id, 'nt_1')
+  assert.equal(cleaned[0].read, false)
+  assert.equal(cleaned[1].id, 'nt_2')
+  assert.equal(cleaned[1].source, 'work')
+  assert.equal(cleaned[1].read, false)
+
+  const huge = Array.from({ length: 120 }, (_, i) => ({
+    id: `nt_bulk_${i}`,
+    title: `通知 ${i}`,
+    body: '',
+    source: 'quote',
+    read: false,
+    at: '2026-12-04T08:00:00.000Z'
+  }))
+  assert.equal(sanitizeInbox(huge).length, 100)
+})
+
+test('notify times: parses and schedules multiple daily reminders (2-3 times/day) without duplicate fires', () => {
+  const ref = new Date(2026, 11, 7, 8, 0, 0)
+  const draft = parseWorkText('提交年度总结 截止2026年12月10日 从今天开始每天提醒3次', ref)
+  assert.equal(draft.notify.frequency, 'daily')
+  assert.equal(draft.notify.times?.length, 3)
+
+  const due = new Date(2026, 11, 10, 18, 0, 0).toISOString()
+  let state: AppState = {
+    ...EMPTY_STATE,
+    workItems: [
+      {
+        id: 'wk_multi',
+        title: '多时段测试任务',
+        notes: '',
+        dueAt: due,
+        createdAt: ref.toISOString(),
+        updatedAt: ref.toISOString(),
+        status: 'todo',
+        notify: {
+          enabled: true,
+          advanceDays: 3,
+          time: '09:00',
+          times: ['09:00', '14:00', '17:30'],
+          frequency: 'daily'
+        },
+        repeat: 'none',
+        tags: []
+      }
+    ]
+  }
+
+  // Before first slot -> 0 events
+  let r = tickScheduler(state, new Date(2026, 11, 7, 8, 50, 0))
+  assert.equal(r.events.length, 0)
+
+  // First slot 09:00 -> fires once
+  r = tickScheduler(r.state, new Date(2026, 11, 7, 9, 5, 0))
+  assert.equal(r.events.length, 1)
+  state = r.state
+
+  // Still in first slot at 11:00 -> should NOT fire again
+  r = tickScheduler(state, new Date(2026, 11, 7, 11, 0, 0))
+  assert.equal(r.events.length, 0)
+
+  // Second slot 14:00 -> fires second time
+  r = tickScheduler(r.state, new Date(2026, 11, 7, 14, 2, 0))
+  assert.equal(r.events.length, 1)
+  state = r.state
+
+  // Third slot 17:30 -> fires third time
+  r = tickScheduler(state, new Date(2026, 11, 7, 17, 35, 0))
+  assert.equal(r.events.length, 1)
+  state = r.state
+
+  // After third slot at 18:00 -> should NOT fire again
+  r = tickScheduler(state, new Date(2026, 11, 7, 18, 0, 0))
+  assert.equal(r.events.length, 0)
+})

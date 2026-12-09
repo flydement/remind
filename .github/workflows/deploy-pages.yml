@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - V2
+      - V3
   pull_request:
     branches:
       - main
@@ -45,18 +46,36 @@ jobs:
       - name: Build current branch
         run: npm run build
 
-      - name: Assemble Pages site (/ = main, /v2/ = V2 preview)
+      - name: Assemble Pages site (/ = main, /v2/ = V2, /v3/ = V3)
         if: github.event_name != 'pull_request'
         run: |
-          rm -rf /tmp/pages-site /tmp/dist-current /tmp/main-wt /tmp/v2-wt
+          rm -rf /tmp/pages-site /tmp/dist-current /tmp/main-wt /tmp/v2-wt /tmp/v3-wt
           mkdir -p /tmp/pages-site
           cp -r dist-web /tmp/dist-current
-          if [ "${GITHUB_REF}" = "refs/heads/V2" ]; then
+          if [ "${GITHUB_REF}" = "refs/heads/V3" ]; then
+            git worktree add /tmp/main-wt origin/main
+            (cd /tmp/main-wt && npm ci && npm run build)
+            cp -r /tmp/main-wt/dist-web/. /tmp/pages-site/
+            if git rev-parse --verify origin/V2 >/dev/null 2>&1; then
+              git worktree add /tmp/v2-wt origin/V2
+              (cd /tmp/v2-wt && npm ci && npm run build)
+              cp -r /tmp/v2-wt/dist-web /tmp/pages-site/v2
+              cp -r /tmp/v2-wt/dist-web /tmp/pages-site/V2
+            fi
+            cp -r /tmp/dist-current /tmp/pages-site/v3
+            cp -r /tmp/dist-current /tmp/pages-site/V3
+          elif [ "${GITHUB_REF}" = "refs/heads/V2" ]; then
             git worktree add /tmp/main-wt origin/main
             (cd /tmp/main-wt && npm ci && npm run build)
             cp -r /tmp/main-wt/dist-web/. /tmp/pages-site/
             cp -r /tmp/dist-current /tmp/pages-site/v2
             cp -r /tmp/dist-current /tmp/pages-site/V2
+            if git rev-parse --verify origin/V3 >/dev/null 2>&1; then
+              git worktree add /tmp/v3-wt origin/V3
+              (cd /tmp/v3-wt && npm ci && npm run build)
+              cp -r /tmp/v3-wt/dist-web /tmp/pages-site/v3
+              cp -r /tmp/v3-wt/dist-web /tmp/pages-site/V3
+            fi
           else
             cp -r /tmp/dist-current/. /tmp/pages-site/
             if git rev-parse --verify origin/V2 >/dev/null 2>&1; then
@@ -64,6 +83,12 @@ jobs:
               (cd /tmp/v2-wt && npm ci && npm run build)
               cp -r /tmp/v2-wt/dist-web /tmp/pages-site/v2
               cp -r /tmp/v2-wt/dist-web /tmp/pages-site/V2
+            fi
+            if git rev-parse --verify origin/V3 >/dev/null 2>&1; then
+              git worktree add /tmp/v3-wt origin/V3
+              (cd /tmp/v3-wt && npm ci && npm run build)
+              cp -r /tmp/v3-wt/dist-web /tmp/pages-site/v3
+              cp -r /tmp/v3-wt/dist-web /tmp/pages-site/V3
             fi
           fi
 

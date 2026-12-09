@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
+  BookOpenText,
   CalendarDays,
+  CalendarPlus,
   Check,
+  CheckSquare,
   Columns3,
   FastForward,
   FileSpreadsheet,
+  Flag,
   LayoutList,
   Play,
   Plus,
@@ -15,6 +20,7 @@ import {
   X
 } from 'lucide-react'
 import type { WorkItem, WorkStatus } from '@shared/types'
+import { matchReportMetric, type ReportPeriodFilter } from '@shared/reports'
 import { formatDateCn, isPastDue, isSameDay, relativeDaysLabel } from '@shared/time'
 import PageHead from '../components/PageHead'
 import QuickComposer from '../components/QuickComposer'
@@ -46,10 +52,16 @@ function readStored<T extends string>(key: string, allowed: readonly T[], fallba
 
 export default function WorkPage({
   app,
-  initialFilter
+  initialFilter,
+  reportFilter,
+  onClearReportFilter,
+  onBackToReports
 }: {
   app: ReturnType<typeof useAppState>
   initialFilter?: WorkFilter | null
+  reportFilter?: ReportPeriodFilter | null
+  onClearReportFilter?: () => void
+  onBackToReports?: () => void
 }) {
   const [view, setView] = useState<ViewMode>(() =>
     readStored('rian-work-view', ['list', 'kanban', 'calendar'] as const, 'list')
@@ -59,7 +71,10 @@ export default function WorkPage({
     readStored('rian-work-sort', ['due', 'priority', 'created'] as const, 'due')
   )
   const [activeTag, setActiveTag] = useState<string | null>(null)
+  const [onlyHigh, setOnlyHigh] = useState(false)
   const [query, setQuery] = useState('')
+  const [batchMode, setBatchMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [editing, setEditing] = useState<WorkItem | null>(null)
   const clearComposerRef = useRef<(() => void) | null>(null)
   const [excelOpen, setExcelOpen] = useState(false)
@@ -71,6 +86,10 @@ export default function WorkPage({
       localStorage.setItem('rian-work-view', view)
     } catch {
       // ignore storage errors
+    }
+    if (view !== 'list') {
+      setBatchMode(false)
+      setSelectedIds(new Set())
     }
   }, [view])
 
@@ -89,6 +108,18 @@ export default function WorkPage({
     }
   }, [initialFilter])
 
+  useEffect(() => {
+    if (reportFilter) {
+      setView('list')
+      setActiveTag(null)
+      setOnlyHigh(false)
+      setQuery('')
+      if (reportFilter.metric === 'created') {
+        setSortBy('created')
+      }
+    }
+  }, [reportFilter])
+
   const allTags = useMemo(() => {
     const set = new Set<string>()
     for (const w of app.state.workItems) {
@@ -100,6 +131,13 @@ export default function WorkPage({
   const baseMatched = useMemo(() => {
     const q = query.trim().toLowerCase()
     return app.state.workItems.filter((w) => {
+      if (
+        reportFilter &&
+        !matchReportMetric(w, reportFilter.periodStart, reportFilter.periodEnd, reportFilter.refAt, reportFilter.metric)
+      ) {
+        return false
+      }
+      if (onlyHigh && w.priority !== 'high') return false
       if (activeTag && !w.tags.includes(activeTag)) return false
       if (!q) return true
       return (
@@ -110,7 +148,7 @@ export default function WorkPage({
         (w.subtasks?.some((s) => s.title.toLowerCase().includes(q)) ?? false)
       )
     })
-  }, [app.state.workItems, activeTag, query])
+  }, [app.state.workItems, reportFilter, onlyHigh, activeTag, query])
 
   const sortItems = (arr: WorkItem[], mode: SortBy, forDone = false): WorkItem[] => {
     return [...arr].sort((a, b) => {
@@ -135,6 +173,9 @@ export default function WorkPage({
   }
 
   const listItems = useMemo(() => {
+    if (reportFilter) {
+      return sortItems(baseMatched, sortBy, reportFilter.metric === 'done')
+    }
     const filtered = baseMatched.filter((w) => {
       if (filter === 'done') return w.status === 'done'
       if (filter === 'open') return w.status !== 'done'
@@ -144,7 +185,7 @@ export default function WorkPage({
       return true
     })
     return sortItems(filtered, sortBy, filter === 'done')
-  }, [baseMatched, filter, sortBy, app.now])
+  }, [baseMatched, reportFilter, filter, sortBy, app.now])
 
   const groupedSections = useMemo<WorkSection[] | null>(() => {
     if (sortBy !== 'due' || (filter !== 'open' && filter !== 'all') || listItems.length === 0) {
@@ -310,8 +351,31 @@ export default function WorkPage({
     )
   }
 
+  const toggleSelect = (id: string): void => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const exitBatchMode = (): void => {
+    setBatchMode(false)
+    setSelectedIds(new Set())
+  }
+
+  const activeSelectedIds = useMemo(
+    () => listItems.filter((w) => selectedIds.has(w.id)).map((w) => w.id),
+    [listItems, selectedIds]
+  )
+  const allVisibleSelected = listItems.length > 0 && activeSelectedIds.length === listItems.length
+
   const workListCommonProps = {
     now: app.now,
+    selectable: batchMode,
+    selectedIds,
+    onToggleSelect: toggleSelect,
     onToggle: (w: WorkItem) => app.toggleWork(w),
     onOpen: setEditing,
     onDelete: (w: WorkItem) => app.deleteWork(w.id),
@@ -324,13 +388,19 @@ export default function WorkPage({
     onTagClick: (t: string) => setActiveTag((cur) => (cur === t ? null : t))
   }
 
-  const hasActiveFilter = Boolean(query.trim() || activeTag)
+  const hasActiveFilter = Boolean(query.trim() || activeTag || onlyHigh)
+  const clearAllFilters = (): void => {
+    setQuery('')
+    setActiveTag(null)
+    setOnlyHigh(false)
+    onClearReportFilter?.()
+  }
 
   return (
     <>
       <PageHead
         title="工作事项"
-        sub="自然语言快速排期，支持时间轴列表、可拖拽看板与月历排期三视图切换。"
+        sub="自然语言快速排期、按时间轴分组扫描，支持列表、可拖拽看板与月历三视图。"
         right={
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <button
@@ -348,7 +418,7 @@ export default function WorkPage({
                 <Columns3 size={12} /> 看板
               </button>
               <button type="button" className={view === 'calendar' ? 'on' : ''} onClick={() => setView('calendar')}>
-                <CalendarDays size={12} /> 日历
+                <CalendarDays size={12} /> 月历
               </button>
             </div>
           </div>
@@ -363,6 +433,37 @@ export default function WorkPage({
           setEditing(draftItem)
         }}
       />
+
+      {reportFilter ? (
+        <div className="report-drill-banner">
+          <div className="report-drill-info">
+            <BookOpenText size={16} color="var(--primary)" />
+            <span>
+              来自「<b>{reportFilter.reportTitle}</b>」·{' '}
+              <span className="tag primary">{reportFilter.metricLabel}</span>（共 {listItems.length} 项）
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {onBackToReports ? (
+              <button type="button" className="btn ghost small" onClick={onBackToReports}>
+                <ArrowLeft size={13} />
+                返回周报月报
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                onClearReportFilter?.()
+                setFilter('open')
+              }}
+            >
+              <X size={13} />
+              清除周期筛选
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="work-toolbar">
         {view === 'list' ? (
@@ -380,8 +481,11 @@ export default function WorkPage({
               <button
                 key={id}
                 type="button"
-                className={filter === id ? 'on' : ''}
-                onClick={() => setFilter(id)}
+                className={!reportFilter && filter === id ? 'on' : ''}
+                onClick={() => {
+                  if (reportFilter) onClearReportFilter?.()
+                  setFilter(id)
+                }}
               >
                 {label}
               </button>
@@ -390,7 +494,7 @@ export default function WorkPage({
         ) : view === 'kanban' ? (
           <div className="muted">可直接拖拽卡片跨列流转状态，点击卡片可编辑子步骤与提醒规则。</div>
         ) : (
-          <div className="muted">点击任意日期查看当天排期，或点击日期格右上角 + 直接为该日建任务。</div>
+          <div className="muted">按截止日全景俯瞰整月排期，支持拖拽任务胶囊跨日改期，点击「+」直达当天新建。</div>
         )}
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -423,7 +527,7 @@ export default function WorkPage({
         </div>
       </div>
 
-      {allTags.length > 0 || app.stats.overdue > 0 || app.stats.done > 0 ? (
+      {app.state.workItems.length > 0 ? (
         <div
           style={{
             display: 'flex',
@@ -435,9 +539,20 @@ export default function WorkPage({
           }}
         >
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className={`sample-pill ${onlyHigh ? 'active-danger' : ''}`}
+              onClick={() => setOnlyHigh((v) => !v)}
+              title="只显示标记为「重点」的事项"
+            >
+              <Flag size={12} />
+              只看重点
+            </button>
             {allTags.length > 0 ? (
               <>
-                <span className="muted">标签：</span>
+                <span className="muted" style={{ marginLeft: 4 }}>
+                  标签：
+                </span>
                 <button
                   className={`sample-pill ${activeTag === null ? 'active' : ''}`}
                   onClick={() => setActiveTag(null)}
@@ -458,14 +573,21 @@ export default function WorkPage({
           </div>
 
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {hasActiveFilter ? (
+            {view === 'list' && listItems.length > 0 ? (
               <button
-                className="btn ghost small"
+                type="button"
+                className={`btn ghost small ${batchMode ? 'active-outline' : ''}`}
                 onClick={() => {
-                  setQuery('')
-                  setActiveTag(null)
+                  if (batchMode) exitBatchMode()
+                  else setBatchMode(true)
                 }}
               >
+                <CheckSquare size={13} />
+                {batchMode ? '退出批量' : '批量管理'}
+              </button>
+            ) : null}
+            {hasActiveFilter ? (
+              <button className="btn ghost small" onClick={clearAllFilters}>
                 <X size={12} />
                 清除筛选
               </button>
@@ -482,6 +604,76 @@ export default function WorkPage({
                 清理已完成 ({app.stats.done})
               </button>
             ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {batchMode && view === 'list' ? (
+        <div className="batch-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                if (allVisibleSelected) setSelectedIds(new Set())
+                else setSelectedIds(new Set(listItems.map((w) => w.id)))
+              }}
+            >
+              {allVisibleSelected ? '取消全选' : `全选当前 (${listItems.length})`}
+            </button>
+            <span className="muted">
+              已选 <b style={{ color: 'var(--primary)' }}>{activeSelectedIds.length}</b> 项
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn forest small"
+              disabled={activeSelectedIds.length === 0}
+              onClick={() => {
+                app.batchCompleteWork(activeSelectedIds)
+                exitBatchMode()
+              }}
+            >
+              <Check size={13} />
+              批量完成
+            </button>
+            <button
+              type="button"
+              className="btn ghost small"
+              disabled={activeSelectedIds.length === 0}
+              onClick={() => {
+                app.batchPostponeWork(activeSelectedIds, 1)
+                exitBatchMode()
+              }}
+            >
+              <CalendarPlus size={13} />
+              顺延 1 天
+            </button>
+            <button
+              type="button"
+              className="btn ghost small"
+              disabled={activeSelectedIds.length === 0}
+              onClick={() => {
+                app.batchSetPriority(activeSelectedIds, 'high')
+                exitBatchMode()
+              }}
+            >
+              <Flag size={13} />
+              标为重点
+            </button>
+            <button
+              type="button"
+              className="btn danger small"
+              disabled={activeSelectedIds.length === 0}
+              onClick={() => {
+                app.batchDeleteWork(activeSelectedIds)
+                exitBatchMode()
+              }}
+            >
+              <Trash2 size={13} />
+              批量删除
+            </button>
           </div>
         </div>
       ) : null}
@@ -504,28 +696,47 @@ export default function WorkPage({
             <WorkList
               items={listItems}
               empty={
-                hasActiveFilter
-                  ? '没有匹配当前筛选条件的工作项。'
-                  : '当前列表为空，按 N 在上方输入一句话即可快速创建。'
+                reportFilter
+                  ? `「${reportFilter.reportTitle}」中暂无「${reportFilter.metricLabel}」对应的事项。`
+                  : hasActiveFilter
+                    ? '没有匹配当前筛选条件的工作项。'
+                    : '当前列表为空，按 N 在上方输入一句话即可快速创建。'
               }
               emptyAction={
-                hasActiveFilter
+                reportFilter && onBackToReports
                   ? {
-                      label: '清除筛选条件',
-                      onClick: () => {
-                        setQuery('')
-                        setActiveTag(null)
-                      }
+                      label: '返回周报月报',
+                      onClick: onBackToReports
                     }
-                  : app.state.workItems.length === 0
-                    ? { label: '导入 3 条体验示例', onClick: app.loadDemoWork }
-                    : undefined
+                  : hasActiveFilter
+                    ? {
+                        label: '清除筛选条件',
+                        onClick: clearAllFilters
+                      }
+                    : app.state.workItems.length === 0
+                      ? { label: '导入 3 条体验示例', onClick: app.loadDemoWork }
+                      : undefined
               }
               {...workListCommonProps}
             />
           )}
         </div>
-      ) : view === 'kanban' ? (
+      ) : view === 'calendar' ? (
+        <WorkCalendar
+          items={baseMatched}
+          now={app.now}
+          onOpen={setEditing}
+          onToggle={(w) => app.toggleWork(w)}
+          onReschedule={(wId, date) => app.rescheduleWorkItem(wId, date)}
+          onCycleDoing={(w) => app.setWorkStatus(w.id, w.status === 'doing' ? 'todo' : 'doing')}
+          onPostponeOneDay={(w) => app.postponeWorkItem(w.id, 1)}
+          onStartFocus={(w) => app.startFocus(undefined, w.id)}
+          onCreateForDate={(date) => {
+            const due = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 18, 0, 0, 0)
+            setEditing(newWorkItem({ dueAt: due.toISOString() }))
+          }}
+        />
+      ) : (
         <div className="kanban-grid">
           {(
             [
@@ -575,15 +786,15 @@ export default function WorkPage({
               <div className="kanban-col-head">
                 <span style={col.tone ? { color: col.tone } : undefined}>{col.label}</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {col.id === 'todo' ? (
+                  {col.id !== 'done' ? (
                     <button
                       type="button"
                       className="icon-btn"
-                      style={{ width: 22, height: 22 }}
-                      title="新建待办事项"
-                      onClick={() => setEditing(newWorkItem({ status: 'todo' }))}
+                      style={{ width: 24, height: 24 }}
+                      title={col.id === 'todo' ? '新建待办事项' : '新建进行中事项'}
+                      onClick={() => setEditing(newWorkItem({ status: col.id }))}
                     >
-                      <Plus size={13} />
+                      <Plus size={14} />
                     </button>
                   ) : null}
                   <span className={`tag ${col.badgeTone}`}>{col.items.length}</span>
@@ -599,15 +810,6 @@ export default function WorkPage({
             </div>
           ))}
         </div>
-      ) : (
-        <WorkCalendar
-          items={baseMatched}
-          onCreateOnDate={(date) => {
-            const due = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 18, 0, 0, 0)
-            setEditing(newWorkItem({ dueAt: due.toISOString(), status: 'todo' }))
-          }}
-          {...workListCommonProps}
-        />
       )}
 
       {editing ? (

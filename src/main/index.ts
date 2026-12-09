@@ -1,7 +1,15 @@
 import { app, BrowserWindow, ipcMain, Notification, Tray, Menu, nativeImage, shell, screen } from 'electron'
 import { join, dirname } from 'node:path'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { EMPTY_STATE, normalizePriority, THEME_OPTIONS, type AppState, type NotifyEvent } from '../shared/types'
+import {
+  DEFAULT_THEME_VERSION,
+  EMPTY_STATE,
+  normalizePriority,
+  resolveMigratedTheme,
+  THEME_OPTIONS,
+  type AppState,
+  type NotifyEvent
+} from '../shared/types'
 import {
   HEALTH_CATALOG_VERSION,
   mergeBuiltinHealth,
@@ -10,7 +18,7 @@ import {
   seedHealth,
   seedQuotes
 } from '../shared/defaults'
-import { completeWorkItem, rolloverRepeats, snoozeWorkItem, tickScheduler } from '../shared/scheduler'
+import { completeWorkItem, rolloverRepeats, sanitizeInbox, snoozeWorkItem, tickScheduler } from '../shared/scheduler'
 
 app.setName('小猫工作助手')
 app.setAppUserModelId('com.rian.remind')
@@ -53,6 +61,7 @@ function loadState(): AppState {
         ? mergeBuiltinQuotes(baseQuotes).quotes
         : baseQuotes
     const prevHealthCatalog = parsed.settings?.healthCatalogVersion ?? 1
+    const prevDefaultThemeVersion = parsed.settings?.defaultThemeVersion ?? 1
     const baseHealth = parsed.health?.length ? parsed.health : seedHealth()
     const health =
       prevHealthCatalog < HEALTH_CATALOG_VERSION && parsed.health?.length
@@ -75,10 +84,12 @@ function loadState(): AppState {
       settings: {
         ...EMPTY_STATE.settings,
         ...parsed.settings,
+        theme: resolveMigratedTheme(parsed.settings, Boolean(parsed.settings?.activeCustomThemeId)),
+        defaultThemeVersion: Math.max(prevDefaultThemeVersion, DEFAULT_THEME_VERSION),
         healthCatalogVersion: Math.max(prevHealthCatalog, HEALTH_CATALOG_VERSION)
       },
       reports: parsed.reports ?? [],
-      inbox: parsed.inbox ?? [],
+      inbox: sanitizeInbox(parsed.inbox),
       focusStats: { ...EMPTY_STATE.focusStats!, ...(parsed.focusStats ?? {}) }
     }
   } catch {
@@ -152,9 +163,9 @@ function createWindow(): void {
     height: 760,
     minWidth: 960,
     minHeight: 640,
-    title: '小猫工作助手',
+    title: '广晟工作助手',
     icon: iconImage(),
-    backgroundColor: THEME_OPTIONS.find((t) => t.id === state.settings.theme)?.windowBg ?? '#F4F6F9',
+    backgroundColor: THEME_OPTIONS.find((t) => t.id === state.settings.theme)?.windowBg ?? '#F9F7F6',
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

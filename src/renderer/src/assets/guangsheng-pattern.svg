@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" fill="none">
+  <!-- Subtle low-poly tech network inspired by Guangsheng corporate culture posters -->
+  <g stroke="#E60012" stroke-opacity="0.055" stroke-width="0.9">
+    <path d="M16 24 L62 12 L94 46 L48 64 Z"/>
+    <path d="M62 12 L48 64"/>
+    <path d="M94 46 L144 28 L128 82 L94 46"/>
+  </g>
+  <g stroke="#00A651" stroke-opacity="0.055" stroke-width="0.9">
+    <path d="M24 118 L72 96 L112 134 L54 146 Z"/>
+    <path d="M72 96 L54 146"/>
+    <path d="M112 134 L148 112"/>
+  </g>
+  <!-- Subtle diagonal G-ribbon accent -->
+  <g stroke="#00A651" stroke-opacity="0.06" stroke-width="1.4" stroke-linecap="round">
+    <path d="M118 66 C126 58 134 52 142 48"/>
+    <path d="M123 73 C131 65 139 59 147 55"/>
+  </g>
+  <!-- Network vertices: China Red, International Green, Monkey King Gold -->
+  <g fill="#E60012" fill-opacity="0.11">
+    <circle cx="16" cy="24" r="1.6"/>
+    <circle cx="62" cy="12" r="1.9"/>
+    <circle cx="94" cy="46" r="1.6"/>
+    <circle cx="144" cy="28" r="1.5"/>
+  </g>
+  <g fill="#00A651" fill-opacity="0.12">
+    <circle cx="24" cy="118" r="1.6"/>
+    <circle cx="72" cy="96" r="1.8"/>
+    <circle cx="112" cy="134" r="1.6"/>
+    <circle cx="148" cy="112" r="1.4"/>
+  </g>
+  <g fill="#F5B82E" fill-opacity="0.16">
+    <circle cx="48" cy="64" r="1.7"/>
+    <circle cx="128" cy="82" r="1.7"/>
+    <circle cx="54" cy="146" r="1.5"/>
+  </g>
+</svg>

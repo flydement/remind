@@ -10,6 +10,17 @@ import {
   toLocalDate
 } from './time'
 
+export type ReportMetric = 'scope' | 'created' | 'done' | 'overdue'
+
+export interface ReportPeriodFilter {
+  reportTitle: string
+  periodStart: string
+  periodEnd: string
+  refAt: string
+  metric: ReportMetric
+  metricLabel: string
+}
+
 function inRange(iso: string, start: Date, end: Date): boolean {
   const t = new Date(iso).getTime()
   return t >= start.getTime() && t <= end.getTime()
@@ -18,6 +29,29 @@ function inRange(iso: string, start: Date, end: Date): boolean {
 export function periodOf(kind: ReportKind, around: Date): { start: Date; end: Date } {
   if (kind === 'weekly') return { start: startOfWeek(around), end: endOfWeek(around) }
   return { start: startOfMonth(around), end: endOfMonth(around) }
+}
+
+export function matchReportMetric(
+  item: WorkItem,
+  periodStart: string,
+  periodEnd: string,
+  refAt: string,
+  metric: ReportMetric
+): boolean {
+  const start = new Date(periodStart)
+  const end = new Date(periodEnd)
+  const ref = new Date(refAt)
+
+  const isCreated = inRange(item.createdAt, start, end)
+  const isDone = item.status === 'done' && Boolean(item.completedAt) && inRange(item.completedAt!, start, end)
+  const isPending = item.status !== 'done' && inRange(item.dueAt, start, end)
+  const dueTime = new Date(item.dueAt).getTime()
+  const isOverdue = item.status !== 'done' && dueTime < ref.getTime() && dueTime <= end.getTime()
+
+  if (metric === 'created') return isCreated
+  if (metric === 'done') return isDone
+  if (metric === 'overdue') return isOverdue
+  return isDone || isPending || isOverdue
 }
 
 function rateLine(done: number, total: number, style: ReportStyle): string {
@@ -57,19 +91,18 @@ export function generateReport(
   style: ReportStyle = 'executive'
 ): ReportRecord {
   const { start, end } = periodOf(kind, around)
+  const startIso = start.toISOString()
+  const endIso = end.toISOString()
+  const refIso = around.toISOString()
   const items = state.workItems
-  const created = items.filter((w) => inRange(w.createdAt, start, end))
-  const done = items.filter((w) => w.status === 'done' && w.completedAt && inRange(w.completedAt, start, end))
+  const created = items.filter((w) => matchReportMetric(w, startIso, endIso, refIso, 'created'))
+  const done = items.filter((w) => matchReportMetric(w, startIso, endIso, refIso, 'done'))
   const pending = items.filter((w) => w.status !== 'done' && inRange(w.dueAt, start, end))
   const doing = items.filter((w) => w.status === 'doing')
-  const overdue = items.filter((w) => {
-    if (w.status === 'done') return false
-    const due = new Date(w.dueAt)
-    return due.getTime() < around.getTime() && due.getTime() <= end.getTime()
-  })
+  const overdue = items.filter((w) => matchReportMetric(w, startIso, endIso, refIso, 'overdue'))
   const stillOpen = items.filter((w) => w.status !== 'done')
 
-  const denominator = done.length + pending.length + overdue.filter((o) => !pending.some((p) => p.id === o.id)).length
+  const denominator = items.filter((w) => matchReportMetric(w, startIso, endIso, refIso, 'scope')).length
   const completionRate = denominator > 0 ? Math.round((done.length / denominator) * 100) : 0
   const periodFocusMinutes = [...done, ...stillOpen].reduce((acc, w) => acc + (w.focusMinutes ?? 0), 0)
 
@@ -204,4 +237,43 @@ export function upsertReport(
       )
   )
   return { ...state, reports: [next, ...rest].slice(0, 36) }
+}
+
+const NON_TASK_BULLET_PREFIXES = [
+  '- 事项统计：',
+  '- 交付进度：',
+  '- 进度评估：',
+  '- 健康提醒',
+  '- 最近一条语言库',
+  '- 语言库'
+]
+
+export function findWorkItemInReportLine(line: string, items: WorkItem[]): WorkItem | null {
+  const trimmed = line.trim()
+  if (!trimmed.startsWith('- ')) return null
+  if (NON_TASK_BULLET_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return null
+
+  const body = trimmed.slice(2).replace(/^【重点】/, '')
+  const candidates = [...items]
+    .filter((w) => w.title.trim().length > 0)
+    .sort((a, b) => b.title.trim().length - a.title.trim().length)
+
+  for (const item of candidates) {
+    const t = item.title.trim()
+    if (body.startsWith(t)) {
+      const nextChar = body[t.length]
+      if (!nextChar || nextChar === ' ' || nextChar === '（' || nextChar === '[' || nextChar === '，') {
+        return item
+      }
+    }
+  }
+
+  for (const item of candidates) {
+    const t = item.title.trim()
+    if (trimmed.includes(`「${t}」`) || trimmed.startsWith(`- 先处理 ${t}，`)) {
+      return item
+    }
+  }
+
+  return null
 }

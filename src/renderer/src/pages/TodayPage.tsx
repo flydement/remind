@@ -15,16 +15,42 @@ import {
   Trash2,
   X
 } from 'lucide-react'
-import type { PageId, WorkItem } from '@shared/types'
-import { formatDateTimeCn, inWorkHours, isSameDay } from '@shared/time'
-import { copyTextToClipboard } from '../clipboard'
+import type { HealthReminder, PageId, WorkItem } from '@shared/types'
+import { createId } from '@shared/ids'
+import { formatDateCn, formatDateTimeCn, inWorkHours, isSameDay, nowIso } from '@shared/time'
 import pinkCatBanner from '../assets/pink-cat-banner.svg'
+import guangshengMascot from '../assets/guangsheng-mascot.png'
+import DateWeatherWidget from '../components/DateWeatherWidget'
 import PageHead from '../components/PageHead'
 import QuickComposer from '../components/QuickComposer'
 import type { useAppState } from '../state'
 import WorkEditor from '../components/WorkEditor'
 import WorkList from '../components/WorkList'
 import type { WorkFilter } from './WorkPage'
+
+async function copyQuoteText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const el = document.createElement('textarea')
+    el.value = text
+    el.style.position = 'fixed'
+    el.style.opacity = '0'
+    document.body.appendChild(el)
+    el.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(el)
+    return ok
+  } catch {
+    return false
+  }
+}
 
 export default function TodayPage({
   app,
@@ -39,8 +65,9 @@ export default function TodayPage({
   const clearComposerRef = useRef<(() => void) | null>(null)
   const [showAnswer, setShowAnswer] = useState(false)
   const [copiedQuote, setCopiedQuote] = useState(false)
+  const [copiedList, setCopiedList] = useState(false)
   const [scheduleTab, setScheduleTab] = useState<'priority' | 'today' | 'doing'>('priority')
-  const [inboxFilter, setInboxFilter] = useState<'all' | 'work' | 'health' | 'quote'>('all')
+  const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'work' | 'health' | 'quote'>('all')
   const [notifyBannerHidden, setNotifyBannerHidden] = useState(() => {
     try {
       return sessionStorage.getItem('rian-hide-notify-banner') === '1'
@@ -74,17 +101,33 @@ export default function TodayPage({
       .slice(0, 7)
   }, [app.state.workItems, app.now, scheduleTab])
 
+  const inboxCounts = useMemo(() => {
+    let unread = 0
+    let work = 0
+    let health = 0
+    let quoteCount = 0
+    for (const n of app.state.inbox) {
+      if (!n.read) unread++
+      if (n.source === 'work') work++
+      else if (n.source === 'health') health++
+      else if (n.source === 'quote') quoteCount++
+    }
+    return { all: app.state.inbox.length, unread, work, health, quote: quoteCount }
+  }, [app.state.inbox])
+
   const filteredInbox = useMemo(
     () =>
-      app.state.inbox
-        .filter((n) => inboxFilter === 'all' || n.source === inboxFilter)
-        .slice(0, 8),
+      app.state.inbox.filter((n) => {
+        if (inboxFilter === 'all') return true
+        if (inboxFilter === 'unread') return !n.read
+        return n.source === inboxFilter
+      }),
     [app.state.inbox, inboxFilter]
   )
 
-  const nextHealth = useMemo(() => {
+  const upcomingHealth = useMemo(() => {
     const enabled = app.state.health.filter((h) => h.enabled)
-    if (!enabled.length) return null
+    if (!enabled.length) return []
     const scored = enabled.map((h) => {
       const inWin = !h.workHoursOnly || inWorkHours(app.now, h.workStart, h.workEnd)
       const elapsedMin = h.lastFiredAt
@@ -97,34 +140,158 @@ export default function TodayPage({
       if (a.inWin !== b.inWin) return a.inWin ? -1 : 1
       return a.remainMin - b.remainMin
     })
-    return scored[0]
+    return scored.slice(0, 2)
   }, [app.state.health, app.now])
+
+  const quickCheckInHealth = (h: HealthReminder): void => {
+    const at = nowIso()
+    app.patch((s) => ({
+      ...s,
+      health: s.health.map((x) => (x.id === h.id ? { ...x, lastFiredAt: at } : x))
+    }))
+    app.setFlash({
+      id: createId('fl'),
+      title: `${h.emoji} 已打卡：${h.title}`,
+      body: `计时器已重置，将在 ${h.intervalMinutes} 分钟后再次提醒。`,
+      source: 'health'
+    })
+  }
 
   const handleCopyQuote = async (): Promise<void> => {
     if (!quote) return
     const payload = quote.answer ? `${quote.content}\n答案：${quote.answer}` : quote.content
-    if (await copyTextToClipboard(payload)) {
+    if (await copyQuoteText(payload)) {
       setCopiedQuote(true)
       window.setTimeout(() => setCopiedQuote(false), 1800)
     }
   }
 
+  const handleCopyScheduleList = async (): Promise<void> => {
+    if (!upcoming.length) return
+    const tabTitle =
+      scheduleTab === 'today' ? '今日到期事项' : scheduleTab === 'doing' ? '正在推进事项' : '近期优先排期'
+    const lines = upcoming.map((w, idx) => {
+      const prio = w.priority === 'high' ? '【重点】' : ''
+      const st = w.status === 'doing' ? ' [进行中]' : ''
+      const sub = w.subtasks?.length
+        ? `（步骤 ${w.subtasks.filter((s) => s.done).length}/${w.subtasks.length}）`
+        : ''
+      return `${idx + 1}. ${prio}${w.title}${st}${sub}（截止 ${formatDateCn(w.dueAt)}）`
+    })
+    const payload = `${tabTitle}（${formatDateCn(app.now.toISOString())}）\n${lines.join('\n')}`
+    if (await copyQuoteText(payload)) {
+      setCopiedList(true)
+      window.setTimeout(() => setCopiedList(false), 1800)
+    }
+  }
+
   const isExisting = Boolean(editing && app.state.workItems.some((w) => w.id === editing.id))
   const activeHealthCount = app.state.health.filter((h) => h.enabled).length
+  const totalTasks = app.stats.open + app.stats.done
+  const completionPct = totalTasks > 0 ? Math.round((app.stats.done / totalTasks) * 100) : 0
 
   return (
     <>
       <PageHead
         now={app.now}
-        sub="一句话自然录入事项，自动推算提醒节点与周期汇总。"
+        sub="一句话快速排期，今日待办、专注计时与健康节律一屏掌控。"
         right={
-          app.stats.dndActive ? (
-            <button className="btn ghost small" onClick={() => app.setDndMinutes(0)}>
-              勿扰模式开启中 · 点击恢复提醒
-            </button>
-          ) : null
+          <>
+            {!window.rian && app.notifyPerm !== 'granted' && !notifyBannerHidden ? (
+              <div className="notify-pill-wrap">
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => void app.enableNotifications()}
+                  title="开启浏览器系统通知，切页也能准时收到提醒"
+                >
+                  <Bell size={13} color="var(--primary)" />
+                  开启桌面提醒
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title="本次会话暂不提示"
+                  onClick={() => {
+                    setNotifyBannerHidden(true)
+                    try {
+                      sessionStorage.setItem('rian-hide-notify-banner', '1')
+                    } catch {
+                      // ignore storage errors
+                    }
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            ) : null}
+            {app.stats.dndActive ? (
+              <button className="btn ghost small" onClick={() => app.setDndMinutes(0)}>
+                勿扰模式开启中 · 点击恢复提醒
+              </button>
+            ) : null}
+          </>
         }
       />
+
+      <DateWeatherWidget />
+
+      {app.theme === 'guangsheng' ? (
+        <div className="card guangsheng-hero-card">
+          <div className="guangsheng-hero-copy">
+            <div className="guangsheng-hero-top">
+              <span className="guangsheng-kicker">广晟风华工作台</span>
+              <span className="guangsheng-kicker-green">FAITH 经营理念</span>
+            </div>
+            <h3>心怀美好梦想，敢干敢拼敢创 · 实业强国重器</h3>
+            <p className="muted" style={{ margin: 0, lineHeight: 1.55 }}>
+              {app.stats.dueToday > 0
+                ? `今日有 ${app.stats.dueToday} 项到期事项待闭环，${activeHealthCount} 项健康节律全程护航。大晟与你并肩，行胜于言、追求卓越！`
+                : `当前有 ${app.stats.open} 项待办事项与 ${activeHealthCount} 项健康节律运行中，聚焦主业、稳步推进每一项交付。`}
+            </p>
+            <div className="guangsheng-faith-pills" aria-label="FAITH 行为导向">
+              <span className="guangsheng-faith-pill">
+                <b>F</b>聚焦主业
+              </span>
+              <span className="guangsheng-faith-pill is-gold">
+                <b>A</b>行胜于言
+              </span>
+              <span className="guangsheng-faith-pill">
+                <b>I</b>创新制胜
+              </span>
+              <span className="guangsheng-faith-pill is-green">
+                <b>T</b>技术自强
+              </span>
+              <span className="guangsheng-faith-pill is-green">
+                <b>H</b>以人为本
+              </span>
+            </div>
+            <div className="guangsheng-hero-actions">
+              <button
+                className="btn small"
+                onClick={() => {
+                  if (!app.focusTimer.active) app.startFocus()
+                }}
+              >
+                {app.focusTimer.active ? '番茄专注运行中' : `开启 ${app.defaultFocusMinutes}m 专注`}
+              </button>
+              <button className="btn ghost small" onClick={() => go('health')}>
+                查看健康节律
+              </button>
+              <button className="btn ghost small" onClick={() => go('quotes')}>
+                翻阅每日寄语
+              </button>
+            </div>
+          </div>
+          <div className="guangsheng-hero-visual">
+            <img
+              className="guangsheng-hero-mascot"
+              src={guangshengMascot}
+              alt="广晟控股官方 IP 大晟形象（手持 FAITH 如意金箍棒）"
+            />
+          </div>
+        </div>
+      ) : null}
 
       {app.theme === 'pinkcat' ? (
         <div className="card pinkcat-hero-card">
@@ -153,84 +320,95 @@ export default function TodayPage({
         </div>
       ) : null}
 
-      {!window.rian && app.notifyPerm !== 'granted' && !notifyBannerHidden ? (
-        <div className="banner-soft">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-            <Bell size={14} color="var(--primary)" style={{ flexShrink: 0 }} />
-            <span className="muted" style={{ color: 'var(--ink-soft)' }}>
-              <b style={{ color: 'var(--ink)', fontWeight: 600 }}>开启浏览器系统通知</b>，切换标签页也能准时收到事项与健康提醒
-            </span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <button className="btn ghost small" onClick={() => void app.enableNotifications()}>
-              立即开启
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              title="本次会话暂不提示"
-              onClick={() => {
-                setNotifyBannerHidden(true)
-                try {
-                  sessionStorage.setItem('rian-hide-notify-banner', '1')
-                } catch {
-                  // ignore storage errors
-                }
-              }}
-            >
-              <X size={13} />
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="grid-4" style={{ marginBottom: 18 }}>
+      <div className="grid-4" style={{ marginBottom: 16 }}>
         <div
-          className="card stat clickable"
+          className="card stat stat-primary clickable"
+          role="button"
+          tabIndex={0}
           onClick={() => goWorkWithFilter('open')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              goWorkWithFilter('open')
+            }
+          }}
           title="点击查看全部未完成事项"
         >
           <div className="stat-top">
-            <span>{app.stats.doing > 0 ? `待处理 · 进行中 ${app.stats.doing}` : '待处理事项'}</span>
+            <span>待处理事项</span>
             <div className="stat-icon primary">
-              <ClipboardList size={15} />
+              <ClipboardList size={18} />
             </div>
           </div>
-          <b>{app.stats.open}</b>
+          <div className="stat-bottom">
+            <b>{app.stats.open}</b>
+            <span className="stat-hint">
+              {app.stats.doing > 0 ? `进行中 ${app.stats.doing} 项` : `总完成率 ${completionPct}%`}
+            </span>
+          </div>
         </div>
         <div
-          className="card stat clickable"
+          className="card stat stat-honey clickable"
+          role="button"
+          tabIndex={0}
           onClick={() => goWorkWithFilter('today')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              goWorkWithFilter('today')
+            }
+          }}
           title="点击筛选今日到期事项"
         >
           <div className="stat-top">
-            <span>
-              {app.stats.completedToday > 0 ? `今日到期 · 已完 ${app.stats.completedToday}` : '今日到期'}
-            </span>
+            <span>今日到期</span>
             <div className="stat-icon honey">
-              <CalendarClock size={15} />
+              <CalendarClock size={18} />
             </div>
           </div>
-          <b>{app.stats.dueToday}</b>
+          <div className="stat-bottom">
+            <b>{app.stats.dueToday}</b>
+            <span className="stat-hint">{app.stats.dueToday > 0 ? '点击聚焦今日' : '今日排期清爽'}</span>
+          </div>
         </div>
         <div
-          className="card stat clickable"
+          className={`card stat ${app.stats.overdue > 0 ? 'stat-danger' : 'stat-neutral'} clickable`}
+          role="button"
+          tabIndex={0}
           onClick={() => goWorkWithFilter('overdue')}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              goWorkWithFilter('overdue')
+            }
+          }}
           title="点击筛选已逾期事项"
         >
           <div className="stat-top">
             <span>已逾期</span>
             <div className="stat-icon terra">
-              <AlertCircle size={15} />
+              <AlertCircle size={18} />
             </div>
           </div>
-          <b style={app.stats.overdue > 0 ? { color: 'var(--danger)' } : undefined}>{app.stats.overdue}</b>
+          <div className="stat-bottom">
+            <b style={app.stats.overdue > 0 ? { color: 'var(--danger)' } : undefined}>{app.stats.overdue}</b>
+            <span className="stat-hint">{app.stats.overdue > 0 ? '点击查看或顺延' : '进度均在掌控中'}</span>
+          </div>
         </div>
         <div
-          className="card stat clickable"
+          className="card stat stat-forest clickable"
+          role="button"
+          tabIndex={0}
           onClick={() => {
             if (app.focusTimer.active) app.pauseResumeFocus()
             else app.startFocus()
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              if (app.focusTimer.active) app.pauseResumeFocus()
+              else app.startFocus()
+            }
           }}
           title={
             app.focusTimer.active
@@ -241,15 +419,24 @@ export default function TodayPage({
           }
         >
           <div className="stat-top">
-            <span>
-              今日专注（分钟）
-              {app.focusTimer.active ? (app.focusTimer.paused ? ' · 已暂停' : ' · 计时中') : ''}
-            </span>
+            <span>今日专注</span>
             <div className="stat-icon forest">
-              <Timer size={15} />
+              <Timer size={18} />
             </div>
           </div>
-          <b style={{ color: 'var(--forest)' }}>{app.stats.todayFocusMinutes}</b>
+          <div className="stat-bottom">
+            <b style={{ color: 'var(--forest)' }}>
+              {app.stats.todayFocusMinutes}
+              <small className="stat-unit">分钟</small>
+            </b>
+            <span className="stat-hint">
+              {app.focusTimer.active
+                ? app.focusTimer.paused
+                  ? '已暂停 · 点此继续'
+                  : '专注中 · 点此暂停'
+                : `点此开始 ${app.defaultFocusMinutes}m`}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -290,7 +477,18 @@ export default function TodayPage({
                 </button>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {upcoming.length > 0 ? (
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => void handleCopyScheduleList()}
+                  title="一键复制当前清单，方便群聊同步或早会汇报"
+                >
+                  {copiedList ? <Check size={13} color="var(--forest)" /> : <Copy size={13} />}
+                  {copiedList ? '已复制' : '复制清单'}
+                </button>
+              ) : null}
               {app.stats.overdue > 0 ? (
                 <button
                   className="btn ghost small"
@@ -346,7 +544,7 @@ export default function TodayPage({
                   title="复制这一句"
                   onClick={() => void handleCopyQuote()}
                 >
-                  {copiedQuote ? <Check size={13} color="var(--forest)" /> : <Copy size={13} />}
+                  {copiedQuote ? <Check size={14} color="var(--forest)" /> : <Copy size={14} />}
                 </button>
                 <button
                   type="button"
@@ -357,7 +555,7 @@ export default function TodayPage({
                     app.shuffleQuote()
                   }}
                 >
-                  <RefreshCw size={13} />
+                  <RefreshCw size={14} />
                 </button>
               </div>
             </div>
@@ -381,39 +579,38 @@ export default function TodayPage({
           </div>
 
           <div className="card health-peek-card">
-            <div className="section-head" style={{ marginBottom: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <h3 style={{ margin: 0 }}>
-                  <HeartPulse size={15} color="var(--forest)" /> 健康节律护航
-                </h3>
-                {app.stats.todayHealthCheckIns > 0 ? (
-                  <span className="tag accent">今日已打卡 {app.stats.todayHealthCheckIns} 次</span>
-                ) : null}
-              </div>
+            <div className="section-head" style={{ marginBottom: 10 }}>
+              <h3 style={{ margin: 0 }}>
+                <HeartPulse size={16} color="var(--forest)" /> 健康节律护航
+              </h3>
               <button type="button" className="btn ghost small" onClick={() => go('health')}>
                 管理 ({activeHealthCount}/{app.state.health.length})
               </button>
             </div>
-            {nextHealth ? (
-              <div className="health-peek-row">
-                <div className="emoji-badge health-peek-emoji">{nextHealth.item.emoji}</div>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13.5 }}>{nextHealth.item.title}</div>
-                  <div className="muted" style={{ marginTop: 2 }}>
-                    {nextHealth.inWin
-                      ? `约 ${nextHealth.remainMin} 分钟后提醒 · 每 ${nextHealth.item.intervalMinutes}m`
-                      : `工作时段 ${nextHealth.item.workStart}–${nextHealth.item.workEnd} 自动守护`}
+            {upcomingHealth.length > 0 ? (
+              <div className="health-peek-list">
+                {upcomingHealth.map(({ item, inWin, remainMin }) => (
+                  <div className="health-peek-row" key={item.id}>
+                    <div className="emoji-badge health-peek-emoji">{item.emoji}</div>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{item.title}</div>
+                      <div className="muted" style={{ marginTop: 2 }}>
+                        {inWin
+                          ? `约 ${remainMin} 分钟后提醒 · 每 ${item.intervalMinutes}m`
+                          : `${item.workStart}–${item.workEnd} 自动守护`}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn ghost small"
+                      title="完成本次休息并重置计时"
+                      onClick={() => quickCheckInHealth(item)}
+                    >
+                      <CheckCircle2 size={13} />
+                      打卡
+                    </button>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  className="btn ghost small"
-                  title="完成本次休息并重置计时"
-                  onClick={() => app.checkInHealth(nextHealth.item.id)}
-                >
-                  <CheckCircle2 size={13} />
-                  打卡
-                </button>
+                ))}
               </div>
             ) : (
               <div className="muted">暂未启用健康节律，点击右上角「管理」可一键开启。</div>
@@ -422,17 +619,31 @@ export default function TodayPage({
 
           <div className="card">
             <div className="section-head">
-              <h3>
-                <Bell size={15} color="var(--primary)" /> 消息动态
-              </h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0 }}>
+                  <Bell size={15} color="var(--primary)" /> 消息动态
+                </h3>
+                {app.stats.unreadInbox > 0 ? (
+                  <span className="tag primary">{app.stats.unreadInbox} 未读</span>
+                ) : app.state.inbox.length > 0 ? (
+                  <span className="tag">共 {app.state.inbox.length} 条</span>
+                ) : null}
+              </div>
               {app.state.inbox.length > 0 ? (
-                <div style={{ display: 'flex', gap: 4 }}>
+                <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                   {app.stats.unreadInbox > 0 ? (
-                    <button className="icon-btn" title="全部标为已读" onClick={app.markAllInboxRead}>
-                      <CheckCheck size={14} />
+                    <button
+                      type="button"
+                      className="btn ghost small"
+                      style={{ padding: '4px 9px', fontSize: 12 }}
+                      title="将全部未读消息标为已读"
+                      onClick={app.markAllInboxRead}
+                    >
+                      <CheckCheck size={13} />
+                      全部已读
                     </button>
                   ) : null}
-                  <button className="icon-btn" title="清空通知记录" onClick={app.clearInbox}>
+                  <button type="button" className="icon-btn" title="清空通知记录" onClick={app.clearInbox}>
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -442,14 +653,16 @@ export default function TodayPage({
               <div className="filters" style={{ marginBottom: 8 }}>
                 {(
                   [
-                    ['all', '全部'],
-                    ['work', '事项'],
-                    ['health', '健康'],
-                    ['quote', '文库']
+                    ['all', `全部 (${inboxCounts.all})`],
+                    ['unread', `未读 (${inboxCounts.unread})`],
+                    ['work', inboxCounts.work > 0 ? `事项 (${inboxCounts.work})` : '事项'],
+                    ['health', inboxCounts.health > 0 ? `健康 (${inboxCounts.health})` : '健康'],
+                    ['quote', inboxCounts.quote > 0 ? `文库 (${inboxCounts.quote})` : '文库']
                   ] as const
                 ).map(([k, label]) => (
                   <button
                     key={k}
+                    type="button"
                     className={`chip ${inboxFilter === k ? 'on' : ''}`}
                     onClick={() => setInboxFilter(k)}
                   >
@@ -466,6 +679,7 @@ export default function TodayPage({
                       key={n.id}
                       className={n.read ? '' : 'unread'}
                       style={{ cursor: n.workId || !n.read ? 'pointer' : 'default' }}
+                      title={!n.read ? '点击标为已读' : n.workId ? '点击查看关联事项' : undefined}
                       onClick={() => {
                         if (!n.read) app.markInboxRead(n.id)
                         if (!n.workId) return
@@ -473,7 +687,7 @@ export default function TodayPage({
                         if (found) setEditing(found)
                       }}
                     >
-                      <span className={`inbox-dot ${n.source}`} />
+                      <span className={`inbox-dot is-${n.source}`} />
                       <div>
                         <b style={{ opacity: n.read ? 0.78 : 1 }}>{n.title}</b>
                         <div className="muted">
@@ -485,7 +699,11 @@ export default function TodayPage({
                 </ul>
               ) : (
                 <div className="empty" style={{ padding: '18px 8px' }}>
-                  暂无消息记录，系统将按设定计划准时推送。
+                  {inboxFilter === 'unread' && app.state.inbox.length > 0
+                    ? '所有消息均已阅读。'
+                    : inboxFilter !== 'all' && app.state.inbox.length > 0
+                      ? '该分类下暂无消息记录。'
+                      : '暂无消息记录，系统将按设定计划准时推送。'}
                 </div>
               )}
             </div>
