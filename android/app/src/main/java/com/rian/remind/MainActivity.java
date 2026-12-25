@@ -186,7 +186,7 @@ public class MainActivity extends AppCompatActivity {
                     finish();
                 } else {
                     lastBackPressMs = now;
-                    Toast.makeText(MainActivity.this, "再按一次返回退出广晟工作助手", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MainActivity.this, "再按一次返回退出大晟工作助手", Toast.LENGTH_SHORT).show();
                 }
             }
         });

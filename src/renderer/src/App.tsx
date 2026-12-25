@@ -231,7 +231,7 @@ export default function App() {
   const custom = app.customAppearance
   const isPinkCat = app.theme === 'pinkcat'
   const isGuangsheng = app.theme === 'guangsheng'
-  const brandName = custom?.brandName || (isGuangsheng ? '广晟工作助手' : '小猫工作助手')
+  const brandName = custom?.brandName || '大晟工作助手'
   const brandSubtitle =
     custom?.brandSubtitle ||
     (isGuangsheng

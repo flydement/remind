@@ -21,8 +21,8 @@ import {
 } from '../shared/defaults'
 import { completeWorkItem, rolloverRepeats, sanitizeInbox, snoozeWorkItem, tickScheduler } from '../shared/scheduler'
 
-const APP_ID = 'com.guangsheng.remind'
-app.setName('广晟工作助手')
+const APP_ID = 'com.dasheng.remind'
+app.setName('大晟工作助手')
 app.setAppUserModelId(APP_ID)
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
@@ -40,7 +40,7 @@ function dataFile(): string {
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
   const file = join(dir, 'rian-state.json')
   if (!existsSync(file)) {
-    for (const legacyName of ['小猫工作助手', '日安']) {
+    for (const legacyName of ['广晟工作助手', '小猫工作助手', '日安']) {
       const legacy = join(dirname(dir), legacyName, 'rian-state.json')
       if (existsSync(legacy)) {
         try {
@@ -182,7 +182,7 @@ function createWindow(): void {
     height: 760,
     minWidth: 960,
     minHeight: 640,
-    title: '广晟工作助手',
+    title: '大晟工作助手',
     icon: windowIcon(),
     backgroundColor: THEME_OPTIONS.find((t) => t.id === state.settings.theme)?.windowBg ?? '#F9F7F6',
     show: false,
@@ -305,10 +305,10 @@ function createTray(): void {
       ? rawImage.resize({ width: 18, height: 18 })
       : rawImage
   tray = new Tray(trayIcon)
-  tray.setToolTip('广晟工作助手')
+  tray.setToolTip('大晟工作助手')
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: '打开广晟工作助手', click: () => showMainWindow() },
+      { label: '打开大晟工作助手', click: () => showMainWindow() },
       { type: 'separator' },
       {
         label: '退出',
@@ -369,22 +369,24 @@ function showNative(ev: NotifyEvent): void {
 function ensureWinShortcut(): void {
   if (process.platform !== 'win32') return
   const programsDir = join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs')
-  const legacyShortcut = join(programsDir, '小猫工作助手.lnk')
-  if (existsSync(legacyShortcut)) {
-    try {
-      unlinkSync(legacyShortcut)
-    } catch {
-      // ignore if locked
+  for (const legacyFile of ['广晟工作助手.lnk', '小猫工作助手.lnk']) {
+    const legacyShortcut = join(programsDir, legacyFile)
+    if (existsSync(legacyShortcut)) {
+      try {
+        unlinkSync(legacyShortcut)
+      } catch {
+        // ignore if locked
+      }
     }
   }
-  const shortcut = join(programsDir, '广晟工作助手.lnk')
+  const shortcut = join(programsDir, '大晟工作助手.lnk')
   shell.writeShortcutLink(shortcut, 'replace', {
     target: process.execPath,
     cwd: dirname(process.execPath),
     icon: process.execPath,
     iconIndex: 0,
     appUserModelId: APP_ID,
-    description: '广晟工作助手'
+    description: '大晟工作助手'
   })
 }
 

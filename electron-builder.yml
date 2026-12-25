@@ -1,12 +1,12 @@
-appId: com.guangsheng.remind
-productName: 广晟工作助手
-copyright: Copyright © 广晟工作助手
+appId: com.dasheng.remind
+productName: 大晟工作助手
+copyright: Copyright © 大晟工作助手
 directories:
   output: dist
   buildResources: resources
 extraMetadata:
   main: out/main.cjs
-  productName: 广晟工作助手
+  productName: 大晟工作助手
 files:
   - out/**/*
   - '!out/**/*.map'
@@ -26,16 +26,16 @@ win:
     - target: zip
       arch:
         - x64
-  artifactName: Guangsheng-Remind-${version}-win-${arch}.${ext}
+  artifactName: Dasheng-Remind-${version}-win-${arch}.${ext}
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: 广晟工作助手
+  shortcutName: 大晟工作助手
   installerIcon: resources/icon.ico
   uninstallerIcon: resources/icon.ico
-  artifactName: Guangsheng-Remind-${version}-win-${arch}-setup.${ext}
+  artifactName: Dasheng-Remind-${version}-win-${arch}-setup.${ext}
 mac:
   icon: resources/icon.png
   category: public.app-category.productivity
@@ -45,11 +45,11 @@ mac:
       arch:
         - arm64
         - x64
-  artifactName: Guangsheng-Remind-${version}-mac-${arch}.${ext}
+  artifactName: Dasheng-Remind-${version}-mac-${arch}.${ext}
 dmg:
-  title: 广晟工作助手 ${version}
+  title: 大晟工作助手 ${version}
 linux:
   icon: resources/icon.png
   target:
     - AppImage
-  artifactName: Guangsheng-Remind-${version}-linux-${arch}.${ext}
+  artifactName: Dasheng-Remind-${version}-linux-${arch}.${ext}

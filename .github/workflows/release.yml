@@ -153,7 +153,7 @@ jobs:
           echo "Building Android APK version ${VERSION}"
           gradle -p android assembleRelease -PAPP_VERSION="${VERSION}" --no-daemon
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/app-release.apk "dist/Guangsheng-Remind-${VERSION}-android.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/Dasheng-Remind-${VERSION}-android.apk"
           ls -lh dist/
 
       - name: Verify APK signature
@@ -202,29 +202,29 @@ jobs:
           VERSION="${TAG#v}"
 
           cat > /tmp/release-notes.md <<EOF
-          ## 广晟工作助手 ${TAG}（V3 正式版）
+          ## 大晟工作助手 ${TAG}
 
-          默认启用「广晟风华」中国红 / 国际绿双主色主题，集成一句话智能排期、列表 / 拖拽看板 / 月历三视图、番茄专注计时、实时天气、自动周月报、标准月度 Excel 台账导出、健康节律提醒、每日文库与 9 套内置 + 自定义命名主题工坊。
+          全新设计「大晟工作助手」专属桌面与任务栏图标（融合红金圆环刻度、国际绿跃升对勾丝带与大圣金提醒圆点），默认启用「广晟风华」双主色主题，集成一句话智能排期、列表 / 拖拽看板 / 月历三视图、番茄专注计时、实时天气、自动周月报、标准月度 Excel 台账导出、健康节律提醒、智能防重通知与 9 套内置 + 自定义命名主题工坊。
 
           ### 客户端下载说明
 
           - **Windows（x64）**：
-            - 安装版：\`Guangsheng-Remind-${VERSION}-win-x64-setup.exe\`（推荐，支持自定义安装目录、桌面快捷方式与开机自启）
-            - 便携免装版：\`Guangsheng-Remind-${VERSION}-win-x64.zip\`（解压即可运行）
+            - 安装版：\`Dasheng-Remind-${VERSION}-win-x64-setup.exe\`（推荐，支持自定义安装目录、桌面快捷方式与开机自启）
+            - 便携免装版：\`Dasheng-Remind-${VERSION}-win-x64.zip\`（解压即可运行）
           - **macOS**：
-            - Apple Silicon（M1/M2/M3/M4）：\`Guangsheng-Remind-${VERSION}-mac-arm64.dmg\`
-            - Intel 芯片：\`Guangsheng-Remind-${VERSION}-mac-x64.dmg\`
-            - 首次打开如提示「无法验证开发者 / 已损坏」，可在「系统设置 → 隐私与安全性」允许打开，或在终端执行：\`xattr -cr /Applications/广晟工作助手.app\`
+            - Apple Silicon（M1/M2/M3/M4）：\`Dasheng-Remind-${VERSION}-mac-arm64.dmg\`
+            - Intel 芯片：\`Dasheng-Remind-${VERSION}-mac-x64.dmg\`
+            - 首次打开如提示「无法验证开发者 / 已损坏」，可在「系统设置 → 隐私与安全性」允许打开，或在终端执行：\`xattr -cr /Applications/大晟工作助手.app\`
           - **Android（APK）**：
-            - \`Guangsheng-Remind-${VERSION}-android.apk\`（支持 Android 7.0+，支持本地数据持久化、文件导入与 Excel / JSON 备份导出到系统「下载」目录）
+            - \`Dasheng-Remind-${VERSION}-android.apk\`（支持 Android 7.0+，支持本地数据持久化、文件导入与 Excel / JSON 备份导出到系统「下载」目录）
           - **网页版在线直达**：https://flydement.github.io/remind/
           EOF
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" release-assets/* --clobber
-            gh release edit "${TAG}" --title "广晟工作助手 ${TAG}" --notes-file /tmp/release-notes.md
+            gh release edit "${TAG}" --title "大晟工作助手 ${TAG}" --notes-file /tmp/release-notes.md
           else
             gh release create "${TAG}" release-assets/* \
-              --title "广晟工作助手 ${TAG}" \
+              --title "大晟工作助手 ${TAG}" \
               --notes-file /tmp/release-notes.md
           fi

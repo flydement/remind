@@ -1,10 +1,10 @@
 {
   "name": "rian",
-  "productName": "广晟工作助手",
-  "version": "3.0.2",
-  "description": "广晟工作助手 — 工作项提醒、周报月报、Excel 台账、语言库与健康节律",
+  "productName": "大晟工作助手",
+  "version": "3.1.0",
+  "description": "大晟工作助手 — 工作项提醒、周报月报、Excel 台账、语言库与健康节律",
   "main": "./out/main.cjs",
-  "author": "广晟工作助手",
+  "author": "大晟工作助手",
   "license": "MIT",
   "type": "module",
   "scripts": {
