@@ -40,16 +40,16 @@ jobs:
           npm run typecheck
           npm test
 
-      - name: Install Electron packaging tools
-        run: npm install --no-save electron@33.4.11 electron-builder@25.1.8
+      - name: Install Electron packaging tools (Win7-Win11 universal)
+        run: npm install --no-save electron@22.3.27 electron-builder@25.1.8
 
       - name: Build Electron bundle
         run: npm run build:electron
 
-      - name: Package Windows installer and portable zip
+      - name: Package Windows universal installer and portable zip (Win7/8/10/11, 32/64-bit)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --win nsis zip --x64 --publish never
+        run: npx electron-builder --win nsis zip --ia32 --publish never
 
       - name: Verify Windows artifacts
         run: |
@@ -204,13 +204,13 @@ jobs:
           cat > /tmp/release-notes.md <<EOF
           ## 大晟工作助手 ${TAG}
 
-          全新设计「大晟工作助手」专属桌面与任务栏图标（融合红金圆环刻度、国际绿跃升对勾丝带与大圣金提醒圆点），默认启用「广晟风华」双主色主题，集成一句话智能排期、列表 / 拖拽看板 / 月历三视图、番茄专注计时、实时天气、自动周月报、标准月度 Excel 台账导出、健康节律提醒、智能防重通知与 9 套内置 + 自定义命名主题工坊。
+          采用超清重绘版「大晟」专属桌面与任务栏图标，Windows 客户端全面兼容 **Windows 7 / 8 / 10 / 11（32 位与 64 位通吃）**；集成一句话智能排期、列表 / 拖拽看板 / 月历三视图、番茄专注计时、实时天气、自动周月报、标准月度 Excel 台账导出、健康节律提醒、智能防重通知与 9 套内置 + 自定义命名主题工坊。
 
           ### 客户端下载说明
 
-          - **Windows（x64）**：
-            - 安装版：\`Dasheng-Remind-${VERSION}-win-x64-setup.exe\`（推荐，支持自定义安装目录、桌面快捷方式与开机自启）
-            - 便携免装版：\`Dasheng-Remind-${VERSION}-win-x64.zip\`（解压即可运行）
+          - **Windows 全兼容版（Win7 / Win8 / Win10 / Win11，32 位与 64 位通用）**：
+            - 安装版：\`Dasheng-Remind-${VERSION}-win-setup.exe\`（推荐，支持自定义安装目录、桌面快捷方式与开机自启）
+            - 便携免装版：\`Dasheng-Remind-${VERSION}-win-portable.zip\`（解压即可运行）
           - **macOS**：
             - Apple Silicon（M1/M2/M3/M4）：\`Dasheng-Remind-${VERSION}-mac-arm64.dmg\`
             - Intel 芯片：\`Dasheng-Remind-${VERSION}-mac-x64.dmg\`

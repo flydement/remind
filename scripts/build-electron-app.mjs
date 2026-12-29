@@ -25,6 +25,7 @@ buildSync({
   entryPoints: [join(root, 'src', 'main', 'index.ts')],
   bundle: true,
   platform: 'node',
+  target: 'node16',
   format: 'cjs',
   external: ['electron'],
   outfile: join(outDir, 'main.cjs')
@@ -34,6 +35,7 @@ buildSync({
   entryPoints: [join(root, 'src', 'preload', 'index.ts')],
   bundle: true,
   platform: 'node',
+  target: 'node16',
   format: 'cjs',
   external: ['electron'],
   outfile: join(outDir, 'preload.cjs')

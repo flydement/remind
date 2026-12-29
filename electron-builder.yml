@@ -22,11 +22,11 @@ win:
   target:
     - target: nsis
       arch:
-        - x64
+        - ia32
     - target: zip
       arch:
-        - x64
-  artifactName: Dasheng-Remind-${version}-win-${arch}.${ext}
+        - ia32
+  artifactName: Dasheng-Remind-${version}-win-portable.${ext}
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -35,7 +35,7 @@ nsis:
   shortcutName: 大晟工作助手
   installerIcon: resources/icon.ico
   uninstallerIcon: resources/icon.ico
-  artifactName: Dasheng-Remind-${version}-win-${arch}-setup.${ext}
+  artifactName: Dasheng-Remind-${version}-win-setup.${ext}
 mac:
   icon: resources/icon.png
   category: public.app-category.productivity
